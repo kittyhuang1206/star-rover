@@ -1,0 +1,2179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Star Rover</title>
+<style>
+:root{
+  --cyan:#5fd8ff; --amber:#ffc46b; --violet:#c48bff; --ice:#9fe8ff;
+  --panel:rgba(9,18,34,.62); --edge:rgba(120,200,255,.22); --txt:#dfeaff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#02040c;
+  font-family:'Segoe UI','Helvetica Neue',system-ui,sans-serif;color:var(--txt);
+  -webkit-user-select:none;user-select:none;touch-action:none;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+/* ---------- touch controls (shown only on touch devices) ---------- */
+#touchUI{display:none}
+body.touch #touchUI{display:block}
+#joyBase{position:fixed;left:26px;bottom:30px;width:118px;height:118px;border-radius:50%;
+  z-index:15;touch-action:none;
+  background:rgba(9,18,34,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(120,200,255,.3);box-shadow:inset 0 0 24px rgba(95,216,255,.12)}
+#joyStick{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),rgba(95,216,255,.55));
+  box-shadow:0 0 18px rgba(95,216,255,.6);border:1px solid rgba(180,235,255,.6)}
+#btnE{position:fixed;right:30px;bottom:38px;width:84px;height:84px;border-radius:50%;
+  z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  touch-action:none;font-size:26px;font-weight:600;color:var(--cyan);
+  background:rgba(9,18,34,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(95,216,255,.5);box-shadow:0 0 22px rgba(95,216,255,.3)}
+#btnE:active{background:rgba(95,216,255,.28);box-shadow:0 0 34px rgba(95,216,255,.7)}
+#btnE span{font-size:8.5px;letter-spacing:.14em;opacity:.75;font-weight:400;margin-top:1px}
+body.touch #dock{right:12px}
+body.touch #prompt{bottom:150px}
+canvas{display:block}
+/* ---------- shared glass ---------- */
+.glass{background:var(--panel);backdrop-filter:blur(16px) saturate(140%);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  border:1px solid var(--edge);border-radius:18px;
+  box-shadow:0 10px 40px rgba(0,0,0,.55),inset 0 1px 0 rgba(180,230,255,.12)}
+/* ---------- vignette + danger tint ---------- */
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:6;
+  background:radial-gradient(ellipse at center,transparent 52%,rgba(1,3,12,.62) 100%)}
+#dangerTint{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;
+  transition:opacity .5s;
+  background:radial-gradient(ellipse at center,transparent 45%,rgba(255,40,40,.38) 100%)}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
+#statusCard{position:absolute;top:18px;left:18px;padding:14px 18px 13px;min-width:230px;pointer-events:auto}
+#locName{font-size:17px;font-weight:600;letter-spacing:.06em}
+#locSub{font-size:11.5px;opacity:.65;letter-spacing:.12em;text-transform:uppercase;margin-top:1px}
+.o2row{display:flex;align-items:center;gap:8px;margin-top:10px}
+.o2lbl{font-size:10px;letter-spacing:.18em;opacity:.75}
+#o2bar{flex:1;height:9px;border-radius:6px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(140,220,255,.25);overflow:hidden}
+#o2fill{height:100%;width:100%;border-radius:6px;
+  background:linear-gradient(90deg,#2fd4ff,#7cf5d0);
+  box-shadow:0 0 10px rgba(80,220,255,.8);transition:width .2s,background .3s}
+#o2fill.low{background:linear-gradient(90deg,#ff5b4d,#ffb45b);box-shadow:0 0 10px rgba(255,110,70,.9)}
+#invRow{display:flex;gap:12px;margin-top:10px;font-size:13px}
+.invChip{display:flex;align-items:center;gap:5px;opacity:.92}
+.invChip b{font-weight:600}
+.ic-min{color:var(--amber)} .ic-ice{color:var(--ice)} .ic-dat{color:var(--violet)}
+#hazNote{margin-top:8px;font-size:11px;color:#ffb0a0;letter-spacing:.08em;display:none}
+/* ---------- dock ---------- */
+#dock{position:absolute;right:16px;top:50%;transform:translateY(-50%);
+  display:flex;flex-direction:column;gap:12px;pointer-events:auto}
+.dockBtn{width:54px;height:54px;border-radius:50%;cursor:pointer;position:relative;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:19px;color:var(--txt);transition:box-shadow .25s,border-color .25s,transform .15s}
+.dockBtn:hover{border-color:rgba(140,225,255,.55);transform:scale(1.06);
+  box-shadow:0 0 22px rgba(90,200,255,.45),0 10px 40px rgba(0,0,0,.55)}
+.dockBtn span{font-size:8px;letter-spacing:.1em;opacity:.7;margin-top:1px}
+.dockBtn .badge{position:absolute;top:-3px;right:-3px;background:linear-gradient(135deg,#37d3ff,#7c6bff);
+  color:#04101c;font-size:9px;font-weight:700;min-width:17px;height:17px;border-radius:9px;
+  display:flex;align-items:center;justify-content:center;padding:0 3px}
+#pauseBtn{position:absolute;top:18px;right:16px;width:46px;height:46px;border-radius:50%;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;
+  pointer-events:auto;transition:box-shadow .25s,transform .15s}
+#pauseBtn:hover{transform:scale(1.06);box-shadow:0 0 20px rgba(90,200,255,.4)}
+/* ---------- interact prompt ---------- */
+#prompt{position:absolute;bottom:96px;left:50%;transform:translateX(-50%);
+  padding:9px 18px;font-size:13.5px;letter-spacing:.04em;display:none;
+  border-radius:999px;pointer-events:none;white-space:nowrap}
+#prompt b{color:var(--cyan);background:rgba(95,216,255,.14);border:1px solid rgba(95,216,255,.45);
+  border-radius:6px;padding:1px 7px;margin-right:8px;font-weight:600;
+  animation:keyPulse 1.4s ease-in-out infinite}
+@keyframes keyPulse{50%{background:rgba(95,216,255,.3);box-shadow:0 0 10px rgba(95,216,255,.5)}}
+/* ---------- panels ---------- */
+.overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;
+  background:rgba(2,5,14,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.overlay.open{display:flex}
+.panel{max-width:640px;width:min(92vw,640px);max-height:82vh;overflow-y:auto;
+  padding:26px 28px;animation:rise .35s cubic-bezier(.2,.9,.3,1.2)}
+.panel::-webkit-scrollbar{width:8px}
+.panel::-webkit-scrollbar-thumb{background:rgba(120,200,255,.25);border-radius:4px}
+@keyframes rise{from{opacity:0;transform:translateY(26px) scale(.97)}to{opacity:1;transform:none}}
+.pTitle{font-size:21px;font-weight:600;letter-spacing:.08em}
+.pSub{font-size:11.5px;opacity:.6;letter-spacing:.16em;text-transform:uppercase;margin-top:3px;margin-bottom:16px}
+.xBtn{float:right;width:34px;height:34px;border-radius:50%;border:1px solid var(--edge);
+  background:rgba(255,255,255,.05);color:var(--txt);font-size:15px;cursor:pointer;transition:all .2s}
+.xBtn:hover{border-color:rgba(140,225,255,.6);box-shadow:0 0 14px rgba(90,200,255,.4)}
+/* star map */
+.mapGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mapCard{border:1px solid var(--edge);border-radius:14px;padding:15px 16px;
+  background:rgba(255,255,255,.035);transition:border-color .25s,box-shadow .25s;position:relative}
+.mapCard:hover{border-color:rgba(140,225,255,.5);box-shadow:0 0 18px rgba(80,190,255,.25)}
+.mapDot{width:34px;height:34px;border-radius:50%;margin-bottom:9px;box-shadow:0 0 16px currentColor}
+.mapCard h3{font-size:15px;letter-spacing:.05em}
+.mapCard .ms{font-size:10.5px;opacity:.6;letter-spacing:.1em;text-transform:uppercase;margin:2px 0 8px}
+.mapCard .mi{font-size:11.5px;opacity:.85;line-height:1.5}
+.mapCard .mi em{font-style:normal;color:#ff9d8a}
+.travelBtn{margin-top:10px;width:100%;padding:8px 0;border-radius:9px;cursor:pointer;
+  border:1px solid rgba(95,216,255,.4);background:rgba(95,216,255,.12);color:var(--cyan);
+  font-size:12.5px;letter-spacing:.14em;font-weight:600;transition:all .2s}
+.travelBtn:hover:not(:disabled){background:rgba(95,216,255,.25);box-shadow:0 0 16px rgba(95,216,255,.4)}
+.travelBtn:disabled{opacity:.35;cursor:default}
+/* colony */
+.modRow{display:flex;align-items:center;gap:14px;border:1px solid var(--edge);border-radius:13px;
+  padding:12px 15px;margin-bottom:11px;background:rgba(255,255,255,.03)}
+.modIcon{width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+  font-size:21px;background:rgba(95,216,255,.1);border:1px solid rgba(95,216,255,.3);flex:none}
+.modInfo{flex:1}
+.modInfo h4{font-size:14.5px;letter-spacing:.04em}
+.modInfo p{font-size:11.5px;opacity:.65;margin-top:2px;line-height:1.4}
+.costChips{display:flex;gap:7px;margin-top:6px;font-size:11.5px}
+.cost{padding:1px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.18)}
+.cost.ok{border-color:rgba(120,255,190,.5);color:#8affc8}
+.cost.no{border-color:rgba(255,120,100,.5);color:#ff9d8a}
+.buildBtn{padding:9px 16px;border-radius:9px;cursor:pointer;flex:none;
+  border:1px solid rgba(122,255,196,.45);background:rgba(122,255,196,.12);color:#8affc8;
+  font-size:12px;letter-spacing:.1em;font-weight:600;transition:all .2s}
+.buildBtn:hover:not(:disabled){background:rgba(122,255,196,.25);box-shadow:0 0 16px rgba(122,255,196,.35)}
+.buildBtn:disabled{opacity:.35;cursor:default}
+.buildBtn.done{border-color:rgba(140,225,255,.4);background:rgba(140,225,255,.1);color:var(--cyan);opacity:1}
+/* codex */
+.cxWorld{margin-bottom:18px}
+.cxWorld h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;opacity:.85;
+  border-bottom:1px solid var(--edge);padding-bottom:6px;margin-bottom:9px}
+.cxWorld h3 i{font-style:normal;float:right;opacity:.6;font-size:11px}
+.cxEntry{margin-bottom:9px;padding:9px 13px;border-radius:10px;background:rgba(255,255,255,.035);
+  border:1px solid rgba(255,255,255,.07)}
+.cxEntry b{font-size:13px;letter-spacing:.03em}
+.cxEntry p{font-size:12px;opacity:.8;line-height:1.5;margin-top:3px}
+.cxEntry.locked{opacity:.42}
+.cxEntry.locked b{letter-spacing:.2em}
+/* fact popup */
+#factWrap{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:22;
+  width:min(92vw,560px);display:none}
+#factCard{padding:19px 22px 16px;border-left:3px solid var(--cyan);animation:rise .35s cubic-bezier(.2,.9,.3,1.2)}
+#factKicker{font-size:10px;letter-spacing:.22em;text-transform:uppercase;opacity:.65}
+#factTitle{font-size:17px;font-weight:600;letter-spacing:.04em;margin-top:3px}
+#factText{font-size:13.5px;line-height:1.6;opacity:.92;margin-top:7px}
+#factFoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px}
+#factGain{color:#8affc8;letter-spacing:.05em}
+#factClose{opacity:.6}
+#factClose b{color:var(--cyan)}
+/* toasts */
+#toasts{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:30;
+  display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{padding:8px 18px;border-radius:999px;font-size:13px;letter-spacing:.04em;
+  animation:rise .3s ease;transition:opacity .5s}
+/* ---------- title ---------- */
+#title{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-end;padding-bottom:7vh;text-align:center}
+#title h1{font-size:clamp(44px,8vw,84px);font-weight:200;letter-spacing:.32em;margin-left:.32em;
+  background:linear-gradient(180deg,#fff,#7fd4ff 70%,#4a8dff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 26px rgba(95,200,255,.55))}
+#title .tag{font-size:13px;letter-spacing:.42em;text-transform:uppercase;opacity:.7;margin-top:6px}
+#startBtn{margin-top:34px;padding:14px 58px;border-radius:999px;cursor:pointer;font-size:15px;
+  letter-spacing:.3em;font-weight:600;color:#04101c;border:none;
+  background:linear-gradient(135deg,#5fd8ff,#7c8bff);
+  box-shadow:0 0 34px rgba(95,200,255,.55),0 8px 30px rgba(0,0,0,.5);transition:all .2s}
+#startBtn:hover{transform:scale(1.05);box-shadow:0 0 50px rgba(120,215,255,.8),0 8px 30px rgba(0,0,0,.5)}
+#startBtn{animation:startGlow 2.6s ease-in-out infinite}
+@keyframes startGlow{50%{box-shadow:0 0 52px rgba(120,215,255,.85),0 8px 30px rgba(0,0,0,.5)}}
+#credit{margin-top:24px;font-size:11px;letter-spacing:.2em;opacity:.55;text-transform:uppercase}
+#credit b{color:var(--cyan);font-weight:600}
+#chips{display:flex;gap:12px;margin-top:26px}
+.chip{padding:7px 15px;border-radius:999px;font-size:11.5px;letter-spacing:.1em;opacity:.85}
+.chip b{color:var(--cyan);font-weight:600}
+/* celebration */
+#celebrate .panel{text-align:center;border:1px solid rgba(140,255,200,.35);
+  box-shadow:0 0 60px rgba(110,255,190,.25),0 10px 40px rgba(0,0,0,.55)}
+#celebrate h2{font-size:26px;letter-spacing:.22em;font-weight:300;
+  background:linear-gradient(135deg,#8affc8,#5fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#celebrate .cstats{margin:18px 0;font-size:13.5px;line-height:2;opacity:.9}
+.modDone{display:inline-block;margin:4px;padding:6px 13px;border-radius:999px;font-size:12px;
+  border:1px solid rgba(122,255,196,.4);color:#8affc8}
+/* pause / help */
+.menuBtn{display:block;width:100%;margin-top:11px;padding:12px 0;border-radius:11px;cursor:pointer;
+  border:1px solid var(--edge);background:rgba(255,255,255,.05);color:var(--txt);
+  font-size:13.5px;letter-spacing:.16em;transition:all .2s}
+.menuBtn:hover{border-color:rgba(140,225,255,.55);box-shadow:0 0 16px rgba(90,200,255,.35)}
+.helpRow{display:flex;gap:12px;align-items:center;margin-top:10px;font-size:13px}
+.key{min-width:44px;text-align:center;padding:5px 9px;border-radius:8px;font-weight:600;
+  color:var(--cyan);background:rgba(95,216,255,.1);border:1px solid rgba(95,216,255,.4)}
+/* ---------- micro-interactions ---------- */
+button{transition:transform .15s,box-shadow .2s,background .2s,border-color .2s}
+button:hover:not(:disabled){transform:translateY(-1px) scale(1.03)}
+button:active:not(:disabled){transform:scale(.97)}
+.overlay .panel{transition:transform .3s,opacity .3s}
+/* ---------- rank / XP in status card ---------- */
+#rankRow{display:flex;align-items:center;gap:8px;margin-top:10px}
+#rankName{font-size:10.5px;letter-spacing:.14em;color:var(--cyan);white-space:nowrap}
+#xpBar{flex:1;height:5px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}
+#xpFill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#7c6bff,#5fd8ff);
+  box-shadow:0 0 8px rgba(124,107,255,.8);transition:width .5s}
+#xpNum{font-size:9.5px;opacity:.6;letter-spacing:.08em}
+/* ---------- mission tracker ---------- */
+#missionCard{position:absolute;top:224px;left:18px;padding:12px 16px;min-width:230px;max-width:270px;
+  pointer-events:auto;border-left:3px solid var(--cyan)}
+#mKicker{font-size:9.5px;letter-spacing:.22em;opacity:.6}
+#mTitle{font-size:13.5px;font-weight:600;letter-spacing:.03em;margin-top:2px}
+#mDesc{font-size:11px;opacity:.7;margin-top:2px;line-height:1.4}
+#mProg{height:5px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:8px;overflow:hidden}
+#mProgFill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,#5fd8ff,#7affc8);
+  box-shadow:0 0 8px rgba(95,216,255,.7);transition:width .4s}
+#mCount{font-size:10px;opacity:.65;margin-top:4px;letter-spacing:.1em}
+#missionCard.pulse{animation:mcPulse .8s ease 2}
+@keyframes mcPulse{50%{border-left-color:#7affc8;box-shadow:0 0 26px rgba(122,255,200,.5),0 10px 40px rgba(0,0,0,.55)}}
+/* ---------- big banner (missions / achievements / arrival) ---------- */
+#bannerWrap{position:fixed;top:11%;left:50%;transform:translateX(-50%) translateY(-30px);z-index:35;
+  text-align:center;pointer-events:none;opacity:0;transition:opacity .45s,transform .45s}
+#bannerWrap.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#bannerK{font-size:11px;letter-spacing:.5em;text-transform:uppercase;color:var(--cyan);
+  text-shadow:0 0 14px rgba(95,216,255,.9)}
+#bannerT{font-size:clamp(26px,4vw,42px);font-weight:200;letter-spacing:.24em;margin-top:6px;
+  text-shadow:0 0 30px rgba(140,210,255,.6)}
+#bannerL{width:220px;height:1px;margin:14px auto 0;
+  background:linear-gradient(90deg,transparent,rgba(140,220,255,.8),transparent)}
+/* ---------- travel loading screen ---------- */
+#loadOv{position:fixed;inset:0;background:#01030a;z-index:48;display:none;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#loadOv.show{display:flex}
+#loadPlanet{width:120px;height:120px;border-radius:50%;margin-bottom:26px;
+  animation:loadSpin 7s linear infinite;box-shadow:0 0 70px currentColor}
+@keyframes loadSpin{to{transform:rotate(360deg)}}
+#loadName{font-size:30px;font-weight:200;letter-spacing:.34em;margin-left:.34em}
+#loadSub{font-size:11px;letter-spacing:.3em;text-transform:uppercase;opacity:.6;margin-top:6px}
+#loadBar{width:min(320px,70vw);height:3px;border-radius:2px;background:rgba(255,255,255,.1);
+  margin:26px 0 18px;overflow:hidden}
+#loadFill{height:100%;width:0%;background:linear-gradient(90deg,#5fd8ff,#7c8bff);
+  box-shadow:0 0 10px rgba(95,216,255,.9);transition:width 1.5s cubic-bezier(.3,.8,.4,1)}
+#loadTip{font-size:12.5px;opacity:.65;max-width:440px;line-height:1.6;padding:0 20px}
+#loadTip b{color:var(--cyan)}
+/* ---------- quiz ---------- */
+#quizOv .panel{max-width:520px;border-left:3px solid var(--violet)}
+#qText{font-size:16.5px;line-height:1.55;font-weight:500;margin:4px 0 18px}
+.qOpt{display:block;width:100%;text-align:left;margin-top:10px;padding:13px 16px;border-radius:12px;
+  cursor:pointer;font-size:13.5px;color:var(--txt);line-height:1.45;
+  border:1px solid var(--edge);background:rgba(255,255,255,.045)}
+.qOpt:hover{border-color:rgba(196,139,255,.6);background:rgba(196,139,255,.1);
+  box-shadow:0 0 16px rgba(196,139,255,.3)}
+.qOpt b{color:var(--violet);margin-right:9px}
+#qHint{font-size:10.5px;opacity:.5;letter-spacing:.12em;margin-top:14px;text-align:center}
+/* verdict colors on fact popup */
+#factCard.good{border-left-color:#7affc8}
+#factCard.bad{border-left-color:#ff8a6a}
+/* ---------- achievements / stats in codex ---------- */
+#statGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.statBox{border:1px solid var(--edge);border-radius:12px;padding:10px 6px;text-align:center;
+  background:rgba(255,255,255,.03)}
+.statBox b{font-size:17px;display:block}
+.statBox span{font-size:9px;letter-spacing:.14em;opacity:.6;text-transform:uppercase}
+#achGrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:20px}
+.ach{display:flex;gap:10px;align-items:center;border:1px solid var(--edge);border-radius:11px;
+  padding:8px 11px;background:rgba(255,255,255,.03);font-size:11px;line-height:1.35}
+.ach .ai{font-size:18px;flex:none;filter:drop-shadow(0 0 6px rgba(255,210,110,.7))}
+.ach.locked{opacity:.35}.ach.locked .ai{filter:grayscale(1)}
+.ach b{display:block;font-size:11.5px;letter-spacing:.04em}
+/* ---------- volume sliders ---------- */
+.volRow{display:flex;align-items:center;gap:12px;margin-top:13px;font-size:10.5px;letter-spacing:.16em}
+.volRow span{width:64px;opacity:.75}
+.volRow input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:3px;
+  background:rgba(255,255,255,.14);outline:none;cursor:pointer}
+.volRow input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;
+  border-radius:50%;background:var(--cyan);box-shadow:0 0 10px rgba(95,216,255,.9)}
+/* secret sparkle on collect handled in 3D; codex relic entries */
+.cxEntry.relic{border-color:rgba(255,210,110,.35);background:rgba(255,196,107,.06)}
+#fade{position:fixed;inset:0;background:#01030a;z-index:50;opacity:1;transition:opacity .6s;pointer-events:none}
+#err{position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;text-align:center;padding:30px}
+</style>
+</head>
+<body>
+<div id="vignette"></div>
+<div id="dangerTint"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="statusCard" class="glass">
+    <div id="locName">Orbital Station Nova</div>
+    <div id="locSub">Deep Space Hub</div>
+    <div class="o2row"><span class="o2lbl">SUIT O₂</span><div id="o2bar"><div id="o2fill"></div></div></div>
+    <div id="invRow">
+      <span class="invChip ic-min">◆ <b id="invMin">0</b></span>
+      <span class="invChip ic-ice">❅ <b id="invIce">0</b></span>
+      <span class="invChip ic-dat">◉ <b id="invDat">0</b></span>
+    </div>
+    <div id="rankRow"><span id="rankName">CADET</span><div id="xpBar"><div id="xpFill"></div></div><span id="xpNum">0 XP</span></div>
+    <div id="hazNote">⚠ HAZARD ZONE — SUIT INTEGRITY FALLING</div>
+  </div>
+  <div id="missionCard" class="glass">
+    <div id="mKicker">MISSION 01</div>
+    <div id="mTitle"></div>
+    <div id="mDesc"></div>
+    <div id="mProg"><div id="mProgFill"></div></div>
+    <div id="mCount"></div>
+  </div>
+  <div id="dock">
+    <div class="dockBtn glass" id="dockCodex" title="Field Codex (C)">▤<span>CODEX</span><div class="badge" id="cxBadge">0</div></div>
+    <div class="dockBtn glass" id="dockMap" title="Star Map (M)">✦<span>MAP</span></div>
+    <div class="dockBtn glass" id="dockColony" title="Colony Bay (B)">⬢<span>COLONY</span><div class="badge" id="colBadge">0/5</div></div>
+  </div>
+  <div id="pauseBtn" class="glass" title="Pause (Esc)">❚❚</div>
+  <div id="prompt" class="glass"><b>E</b><span id="promptTxt"></span></div>
+</div>
+
+<!-- Fact popup -->
+<div id="factWrap"><div id="factCard" class="glass">
+  <div id="factKicker">FIELD SCAN COMPLETE</div>
+  <div id="factTitle"></div>
+  <div id="factText"></div>
+  <div id="factFoot"><span id="factGain"></span><span id="factClose">Press <b>E</b> or tap to close</span></div>
+</div></div>
+
+<!-- Overlays -->
+<div class="overlay" id="mapOv"><div class="panel glass">
+  <button class="xBtn" onclick="closePanels()">✕</button>
+  <div class="pTitle">STAR MAP</div><div class="pSub">Select destination — FTL relay ready</div>
+  <div class="mapGrid" id="mapGrid"></div>
+</div></div>
+
+<div class="overlay" id="colOv"><div class="panel glass">
+  <button class="xBtn" onclick="closePanels()">✕</button>
+  <div class="pTitle">COLONY BAY</div><div class="pSub" id="colSub">Horizon Base — construction queue</div>
+  <div id="modList"></div>
+</div></div>
+
+<div class="overlay" id="cxOv"><div class="panel glass">
+  <button class="xBtn" onclick="closePanels()">✕</button>
+  <div class="pTitle">FIELD CODEX</div><div class="pSub" id="cxSub"></div>
+  <div id="cxList"></div>
+</div></div>
+
+<div class="overlay" id="pauseOv"><div class="panel glass" style="max-width:380px">
+  <div class="pTitle">PAUSED</div><div class="pSub">Star Rover</div>
+  <button class="menuBtn" onclick="togglePause()">RESUME</button>
+  <button class="menuBtn" onclick="showHelp()">HOW TO PLAY</button>
+  <button class="menuBtn" id="returnBtn" onclick="pauseReturn()">RETURN TO STATION</button>
+  <div class="volRow"><span>MASTER</span><input type="range" id="volMaster" min="0" max="100" value="80"></div>
+  <div class="volRow"><span>MUSIC</span><input type="range" id="volMusic" min="0" max="100" value="45"></div>
+  <div class="volRow"><span>SFX</span><input type="range" id="volSfx" min="0" max="100" value="75"></div>
+</div></div>
+
+<div class="overlay" id="quizOv"><div class="panel glass">
+  <div class="pSub" id="qKicker">FIELD QUESTION</div>
+  <div id="qText"></div>
+  <div id="qOpts"></div>
+  <div id="qHint">ANSWER TO COMPLETE THE SCAN — WRONG GUESSES STILL TEACH YOU SOMETHING</div>
+</div></div>
+
+<div class="overlay" id="helpOv"><div class="panel glass" style="max-width:420px">
+  <button class="xBtn" onclick="closeHelp()">✕</button>
+  <div class="pTitle">HOW TO PLAY</div><div class="pSub">Mission briefing</div>
+  <div class="helpRow"><span class="key">WASD</span> Move around on foot</div>
+  <div class="helpRow"><span class="key">E</span> Scan / interact with nearby objects</div>
+  <div class="helpRow"><span class="key">E</span> In open ground: scanner pulse — reveals nearby signals</div>
+  <div class="helpRow"><span class="key">C</span> Field Codex, stats &amp; achievements</div>
+  <div class="helpRow"><span class="key">M</span> Open the Star Map</div>
+  <div class="helpRow"><span class="key">Esc</span> Pause &amp; volume</div>
+  <p style="font-size:12.5px;opacity:.75;line-height:1.6;margin-top:16px">
+  Follow your mission log (top-left). Scan glowing nodes, answer the field question to earn
+  bonus samples and XP, and gather minerals ◆, ice ❅ and data ◉. Every world's hazards
+  behave differently — storms drift, vents erupt, radiation sweeps. Wreckage hidden off the
+  beaten path holds relics of real space history. Build all five modules at the Colony Bay
+  to establish Horizon Base.</p>
+</div></div>
+
+<div class="overlay" id="celebrate"><div class="panel glass" style="max-width:460px">
+  <h2>COLONY ESTABLISHED</h2>
+  <div class="pSub" style="margin-top:6px">Horizon Base is online</div>
+  <div id="celebMods"></div>
+  <div class="cstats" id="celebStats"></div>
+  <button class="menuBtn" onclick="closeCelebrate()">KEEP EXPLORING</button>
+</div></div>
+
+<!-- Title -->
+<div id="title">
+  <h1>STAR ROVER</h1>
+  <div class="tag">A Field Guide to the Solar System</div>
+  <button id="startBtn">BEGIN&nbsp;EXPEDITION</button>
+  <div id="chips">
+    <div class="chip glass"><b>WASD</b> Move</div>
+    <div class="chip glass"><b>E</b> Interact</div>
+    <div class="chip glass"><b>C</b> Codex</div>
+  </div>
+  <div id="credit">Created by SR1 STEM Learning Designer · <b>Tzu Hsin (Kitty) Huang</b></div>
+</div>
+
+<div id="touchUI">
+  <div id="joyBase"><div id="joyStick"></div></div>
+  <div id="btnE">E<span>SCAN</span></div>
+</div>
+
+<div id="bannerWrap"><div id="bannerK"></div><div id="bannerT"></div><div id="bannerL"></div></div>
+
+<div id="loadOv">
+  <div id="loadPlanet"></div>
+  <div id="loadName"></div>
+  <div id="loadSub"></div>
+  <div id="loadBar"><div id="loadFill"></div></div>
+  <div id="loadTip"></div>
+</div>
+
+<div id="toasts"></div>
+<div id="fade"></div>
+<div id="err" class="glass"><div>Star Rover needs an internet connection the first time it loads<br>(to fetch the Three.js engine). Reload when online.</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   STAR ROVER — data
+===================================================================== */
+const RES_META={minerals:{icon:'◆',label:'Minerals',color:'#ffc46b'},
+                ice:{icon:'❅',label:'Ice',color:'#9fe8ff'},
+                data:{icon:'◉',label:'Data',color:'#c48bff'}};
+
+const MODULES=[
+ {id:'dome',name:'Pressure Dome',icon:'⬢',cost:{minerals:6},
+  desc:'A sealed habitat shell — mineral composites hold one atmosphere against the vacuum.'},
+ {id:'water',name:'Water Recycler',icon:'❅',cost:{ice:6},
+  desc:'Melts and purifies harvested ice into drinking water and breathable oxygen.'},
+ {id:'shield',name:'Radiation Shield',icon:'◍',cost:{data:5,minerals:3},
+  desc:'Field data on magnetospheres shapes a deflector against cosmic and stellar radiation.'},
+ {id:'thermal',name:'Thermal Regulator',icon:'≋',cost:{data:4,ice:3},
+  desc:'Keeps the base livable through temperature swings of hundreds of degrees.'},
+ {id:'power',name:'Power Array',icon:'✶',cost:{minerals:5,data:4},
+  desc:'Solar collectors and storage banks — the beating heart of the colony.'}];
+
+const WORLDS={
+station:{name:'Orbital Station Nova',sub:'Deep Space Hub',
+ botName:'PIP-3',bot:[
+  'Welcome back, Rover. The Star Map console is glowing over there — pick a world and I’ll warm up the shuttle.',
+  'The Colony Bay pad turns your samples into real modules. Five modules and Horizon Base goes online!',
+  'Tip: every world yields a different mix. Venus has no ice at all — too hot. Europa is poor in minerals but rich in ocean data.'],
+ facts:[]},
+mars:{name:'Mars',sub:'The Red Planet',accent:'#ff8a5c',
+ hazardName:'Dust Storm',hazardColor:0xffa050,
+ hazardTip:'Martian dust is ultra-fine and statically charged — it works into seals and filters and can blot out the Sun for months. Steer around the storm cells.',
+ botName:'DUNE-2',bot:[
+  'Careful out there — those orange swirls are dust storm cells. Fine grit gets into everything, including suit seals.',
+  'Look for the pale blue deposits — buried water ice, left over from ancient Martian glaciers.',
+  'That rusty color everywhere? Iron oxide. Mars is literally a rusted world.'],
+ facts:[
+  {res:'minerals',title:'Rust-Red Regolith',text:'Mars is red because its soil is rich in iron oxide — the same chemical as rust. Fine rusty dust covers nearly the whole planet and even tints the sky butterscotch.'},
+  {res:'minerals',title:'Olympus Mons Basalt',text:'This basalt traces to Olympus Mons, the tallest volcano in the solar system — about 22 km high, nearly two and a half times the height of Mount Everest.'},
+  {res:'minerals',title:'Canyon Sediment',text:'Sediment from Valles Marineris, a canyon system about 4,000 km long and up to 7 km deep. It would stretch across the entire United States.'},
+  {res:'minerals',title:'Hematite "Blueberries"',text:'Tiny hematite spheres like these were found by the Opportunity rover — strong evidence that liquid water once soaked the Martian surface.'},
+  {res:'ice',title:'Polar Cap Ice',text:'Mars has permanent polar caps of water ice, topped each winter by a frost of frozen carbon dioxide — dry ice — that comes and goes with the seasons.'},
+  {res:'ice',title:'Buried Glacier Ice',text:'Radar has found sheets of water ice just beneath the surface at Martian mid-latitudes — a vital future resource for drinking water, oxygen, and rocket fuel.'},
+  {res:'data',title:'Thin CO₂ Atmosphere',text:'Mars’ air is about 95% carbon dioxide and less than 1% as thick as Earth’s. Unprotected, your blood would boil at body temperature here.'},
+  {res:'data',title:'Global Dust Storms',text:'Martian dust storms can grow to wrap the entire planet. A global storm in 2018 blocked so much sunlight it ended the solar-powered Opportunity rover’s mission.'}]},
+venus:{name:'Venus',sub:'The Furnace World',accent:'#ffd27a',
+ hazardName:'Extreme Heat',hazardColor:0xff5a3c,
+ hazardTip:'Venus’ surface averages 462°C — hot enough to melt lead. Even a hardened suit’s cooling loop is overwhelmed in minutes. Keep clear of the thermal vents.',
+ botName:'VULCAN-7',bot:[
+  'Stay out of the red shimmer — surface heat here overwhelms suit cooling fast. It’s 462°C out there.',
+  'Don’t bother scanning for ice. There is none. Anywhere. This is the hottest planet in the solar system.',
+  'Fun one: on Venus a single day lasts longer than a whole year. The Sun would rise in the west, too.'],
+ facts:[
+  {res:'minerals',title:'Volcanic Plains',text:'Radar mapping by the Magellan orbiter revealed over 1,600 major volcanoes on Venus — more than any other planet — with vast plains of solidified lava.'},
+  {res:'minerals',title:'Pancake Dome Rock',text:'This sample comes from a "pancake dome" — flat, round volcanic domes up to 60 km wide formed by thick lava. They exist nowhere else in the solar system.'},
+  {res:'minerals',title:'Highland "Metal Frost"',text:'Venus’ highest peaks appear radar-bright, likely coated in a frost of heavy-metal compounds — vaporized by heat below, condensing on the cooler summits.'},
+  {res:'minerals',title:'Young Lava Crust',text:'Venus has surprisingly few craters. Massive volcanic resurfacing repaved the planet within roughly the last 300–700 million years — its crust is geologically young.'},
+  {res:'data',title:'Runaway Greenhouse',text:'Venus is 462°C at the surface — hotter than Mercury despite being nearly twice as far from the Sun. Its thick CO₂ atmosphere traps heat in a runaway greenhouse effect.'},
+  {res:'data',title:'Crushing Pressure',text:'Air pressure at the surface is about 92 times Earth’s — like standing 900 meters deep in the ocean. Early Soviet landers were crushed within about an hour.'},
+  {res:'data',title:'Sulfuric Acid Clouds',text:'Venus’ clouds are droplets of concentrated sulfuric acid. Acid rain falls constantly — but the surface is so hot it evaporates before ever touching the ground.'},
+  {res:'data',title:'The Backwards Day',text:'Venus spins backwards, and so slowly that one rotation takes 243 Earth days — longer than its 225-day year. A Venusian day outlasts a Venusian year.'}]},
+europa:{name:'Europa',sub:'Moon of Jupiter',accent:'#a8dcff',
+ hazardName:'Radiation Belt',hazardColor:0xc06bff,
+ hazardTip:'Jupiter’s magnetic field whips charged particles into Europa’s surface — an unshielded human would receive a lethal radiation dose in about a day. Stay out of the hot zones.',
+ botName:'CLIP-R',bot:[
+  'Mind the violet zones — Jupiter’s magnetosphere slams this surface with radiation. Nasty stuff.',
+  'Everything you’re standing on is ice. Below it: an ocean with maybe twice the water of all Earth’s seas.',
+  'See those reddish cracks? Salts from the ocean below, seeping up through the shell. That’s why scientists are so excited about this little moon.'],
+ facts:[
+  {res:'ice',title:'Global Ice Shell',text:'Europa’s entire surface is a shell of water ice, estimated at 15–25 km thick. It floats on a liquid ocean, not on rock.'},
+  {res:'ice',title:'The Hidden Ocean',text:'Beneath the ice lies a salty liquid ocean 60–150 km deep — likely holding about twice as much water as all of Earth’s oceans combined.'},
+  {res:'ice',title:'Chaos Terrain',text:'This sample comes from "chaos terrain" — regions where the shell broke into iceberg-like blocks that drifted and refroze, hinting at melt water near the surface.'},
+  {res:'ice',title:'The Smoothest World',text:'Europa is one of the smoothest bodies in the solar system, with very few craters — its icy surface is young and constantly renewed from below.'},
+  {res:'data',title:'Radiation Bath',text:'Jupiter’s magnetic field accelerates particles into Europa relentlessly. The daily surface dose is roughly 5 sieverts — lethal to an unprotected human in about a day.'},
+  {res:'data',title:'Tidal Heating',text:'Jupiter’s gravity kneads Europa as it orbits, flexing the whole moon. That friction generates the heat that keeps its buried ocean liquid so far from the Sun.'},
+  {res:'data',title:'Water Vapor Plumes',text:'Telescopes have caught hints of water vapor plumes venting from Europa — NASA’s Europa Clipper spacecraft is on its way to investigate whether the ocean leaks into space.'},
+  {res:'minerals',title:'Ocean Salts',text:'The reddish-brown streaks along Europa’s cracks are likely salts and sulfur compounds from the ocean below — a free sample of an alien sea, delivered to the surface.'}]},
+titan:{name:'Titan',sub:'Moon of Saturn',accent:'#ffb35c',
+ hazardName:'Cryogenic Cold',hazardColor:0x50c8ff,
+ hazardTip:'Titan sits at −179°C. In the deep-cold pockets, suit heaters drain power faster than the pack can supply it. Keep moving and skirt the frost basins.',
+ botName:'HUYGENS-Jr',bot:[
+  'Those pale blue basins are deep-cold traps — heaters can’t keep up in there. It’s −179°C on a warm day.',
+  'The "rocks" here are water ice, frozen so hard it behaves like granite. The lakes? Liquid methane.',
+  'This haze never clears. But that orange smog is full of organic molecules — the ingredients of chemistry that leads to life.'],
+ facts:[
+  {res:'ice',title:'Rock-Hard Ice',text:'At −179°C, water ice on Titan is as hard and rigid as granite. Titan’s "bedrock" and boulders aren’t stone at all — they’re deep-frozen water.'},
+  {res:'ice',title:'Cryovolcano Slush',text:'Titan may host cryovolcanoes — volcanoes that erupt not lava but a slush of water and ammonia from deep underground.'},
+  {res:'ice',title:'Buried Water Ocean',text:'Gravity measurements suggest that far beneath Titan’s icy crust lies a salty liquid-water ocean — yet another hidden sea in the outer solar system.'},
+  {res:'data',title:'A Real Atmosphere',text:'Titan is the only moon in the solar system with a thick atmosphere — mostly nitrogen, like Earth’s, and about 50% denser at the surface than our air.'},
+  {res:'data',title:'Methane Lakes',text:'Titan is the only world besides Earth with stable liquid on its surface — lakes and rivers of liquid methane and ethane. The largest, Kraken Mare, rivals the Caspian Sea.'},
+  {res:'data',title:'The Huygens Landing',text:'In 2005 the Huygens probe parachuted through this orange haze and landed — still the most distant touchdown ever achieved, over a billion kilometers from Earth.'},
+  {res:'minerals',title:'Organic Sand Dunes',text:'Titan’s equator is wrapped in vast dune fields — but the "sand" is grains of frozen hydrocarbons, organic material raining out of the smoggy sky.'}]}
+};
+/* =====================================================================
+   Field questions — one per codex fact (answer to complete the scan)
+===================================================================== */
+const QUIZZES={
+'Rust-Red Regolith':{q:'Your spectrometer pings. What makes Mars red?',o:['Iron oxide — rust — in its soil','Red-hot lava covering the surface','Red light from the Sun'],a:0,why:'Mars is covered in iron oxide dust — chemically the same as rust on an old bike.'},
+'Olympus Mons Basalt':{q:'Olympus Mons vs. Mount Everest — how do they compare?',o:['About the same height','Olympus Mons is ~2.5× taller','Everest is taller'],a:1,why:'Olympus Mons rises about 22 km — nearly two and a half Everests stacked up.'},
+'Canyon Sediment':{q:'About how long is the Valles Marineris canyon system?',o:['40 km','400 km','4,000 km'],a:2,why:'At ~4,000 km, it would stretch across the entire United States.'},
+'Hematite "Blueberries"':{q:'What did the hematite "blueberries" prove about Mars?',o:['Volcanoes are still erupting','Liquid water once soaked the surface','Plants once grew here'],a:1,why:'These minerals form in water — strong evidence ancient Mars was wet.'},
+'Polar Cap Ice':{q:'The winter frost on Mars’ polar caps is made of…',o:['Frozen carbon dioxide (dry ice)','Frozen methane','Ordinary snow'],a:0,why:'Each winter, CO₂ from the air itself freezes onto the caps as dry ice.'},
+'Buried Glacier Ice':{q:'Why do astronauts care about buried Martian ice?',o:['It keeps the ground stable','It can become water, oxygen AND rocket fuel','It attracts meteors'],a:1,why:'Split water ice into hydrogen and oxygen and you get air to breathe and fuel to fly home.'},
+'Thin CO₂ Atmosphere':{q:'What is the main gas in Mars’ thin air?',o:['Oxygen','Nitrogen','Carbon dioxide'],a:2,why:'About 95% CO₂ — and less than 1% of Earth’s pressure. No breathing without a suit!'},
+'Global Dust Storms':{q:'How did a 2018 dust storm end the Opportunity rover’s mission?',o:['It blocked sunlight from the solar panels','It flipped the rover over','It froze the wheels'],a:0,why:'Dust darkened the sky for months — the solar-powered rover simply ran out of energy.'},
+'Volcanic Plains':{q:'Which planet has the most volcanoes in the solar system?',o:['Earth','Venus','Mars'],a:1,why:'Radar mapping found over 1,600 major volcanoes on Venus — a record.'},
+'Pancake Dome Rock':{q:'Venus’ strange flat "pancake domes" were formed by…',o:['Wind carving the rock','Ocean waves','Thick, slow-flowing lava'],a:2,why:'Sticky lava oozed out and spread flat, like batter on a griddle — unique to Venus.'},
+'Highland "Metal Frost"':{q:'The shiny "frost" on Venus’ mountain peaks is probably…',o:['Heavy-metal compounds','Water ice','Salt crystals'],a:0,why:'It’s far too hot for ice — metals vaporize below and condense on the cooler peaks.'},
+'Young Lava Crust':{q:'Why does Venus have so few impact craters?',o:['Meteors never come near it','Lava resurfacing repaved the planet','Rain washed the craters away'],a:1,why:'Massive volcanic flows repaved Venus within the last few hundred million years.'},
+'Runaway Greenhouse':{q:'Venus is hotter than Mercury even though it’s farther from the Sun. Why?',o:['Its thick CO₂ atmosphere traps heat','It’s closer to the Sun in winter','Its volcanoes heat the whole planet'],a:0,why:'A runaway greenhouse effect: CO₂ lets sunlight in but won’t let the heat back out.'},
+'Crushing Pressure':{q:'Standing on Venus feels like the pressure…',o:['On top of Mount Everest','900 meters deep in the ocean','Inside a passenger jet'],a:1,why:'92× Earth’s pressure — early landers were crushed like submarines gone too deep.'},
+'Sulfuric Acid Clouds':{q:'Why does Venus’ acid rain never reach the ground?',o:['The wind blows it into space','It freezes into hail','It evaporates in the heat on the way down'],a:2,why:'The surface is so hot the droplets boil away mid-fall — rain that never lands.'},
+'The Backwards Day':{q:'What’s strange about a day on Venus?',o:['A day is longer than a year','There is no daytime','Days happen twice at once'],a:0,why:'Venus spins so slowly (and backwards!) that one rotation outlasts its whole year.'},
+'Global Ice Shell':{q:'How thick is Europa’s ice shell, roughly?',o:['1–2 meters','15–25 kilometers','1,500 kilometers'],a:1,why:'A shell of ice roughly 15–25 km thick floats on the hidden ocean below.'},
+'The Hidden Ocean':{q:'Europa’s ocean compared to ALL of Earth’s oceans holds…',o:['About half as much water','About the same','About twice as much'],a:2,why:'This small moon likely hides around twice the water of every ocean on Earth.'},
+'Chaos Terrain':{q:'The jumbled iceberg-like "chaos terrain" hints that…',o:['Melt water rose near the surface','Meteors shattered the ice','The moon is shrinking'],a:0,why:'Blocks of ice drifted and refroze — meaning liquid water reached almost to the surface.'},
+'The Smoothest World':{q:'Why does Europa have so few craters?',o:['Meteors miss it','Its young ice keeps renewing the surface','Jupiter shields it completely'],a:1,why:'Fresh ice from below constantly repaves the surface, erasing old scars.'},
+'Radiation Bath':{q:'Where does Europa’s deadly radiation come from?',o:['Jupiter’s magnetic field','Europa’s core','Passing comets'],a:0,why:'Jupiter’s giant magnetic field accelerates particles and slams them into Europa nonstop.'},
+'Tidal Heating':{q:'What keeps Europa’s buried ocean liquid so far from the Sun?',o:['Underwater volcanoes only','Sunlight through the ice','Jupiter’s gravity flexing the whole moon'],a:2,why:'Jupiter kneads Europa like dough as it orbits — that friction makes heat.'},
+'Water Vapor Plumes':{q:'Which spacecraft is investigating Europa’s water plumes?',o:['Europa Clipper','Voyager 1','James Webb Rover'],a:0,why:'NASA’s Europa Clipper launched in 2024 to study the ocean from close flybys.'},
+'Ocean Salts':{q:'The reddish-brown streaks in Europa’s cracks are likely…',o:['Rust from iron meteors','Salts from the ocean below','Volcanic ash'],a:1,why:'Ocean water seeps up through cracks and leaves its salts behind — free samples of an alien sea.'},
+'Rock-Hard Ice':{q:'On Titan, the boulders and "bedrock" are made of…',o:['Granite','Iron','Water ice frozen hard as rock'],a:2,why:'At −179°C, water ice becomes as hard and rigid as granite.'},
+'Cryovolcano Slush':{q:'What do Titan’s cryovolcanoes erupt?',o:['Water-ammonia slush','Molten rock','Pure oxygen'],a:0,why:'Instead of lava, ice volcanoes may erupt freezing slush from deep underground.'},
+'Buried Water Ocean':{q:'How do we know Titan probably hides a water ocean?',o:['A submarine explored it','Gravity measurements by Cassini','We saw waves through the ice'],a:1,why:'The way Titan’s gravity flexes told the Cassini spacecraft something liquid sloshes inside.'},
+'A Real Atmosphere':{q:'The main gas in Titan’s thick atmosphere is…',o:['Nitrogen — like Earth’s air','Carbon dioxide','Helium'],a:0,why:'Titan is the only moon with a dense atmosphere — mostly nitrogen, just like ours.'},
+'Methane Lakes':{q:'Titan is the only world besides Earth with…',o:['Active volcanoes','Stable liquid on its surface','A magnetic field'],a:1,why:'Its lakes and rivers are liquid methane — filling the role water plays on Earth.'},
+'The Huygens Landing':{q:'The Huygens probe’s 2005 landing on Titan is famous as…',o:['The most distant landing ever','The first landing on any moon','The fastest landing ever'],a:0,why:'Over a billion kilometers from Earth — still the most distant touchdown in history.'},
+'Organic Sand Dunes':{q:'The "sand" in Titan’s giant dunes is made of…',o:['Crushed seashells','Quartz, like Earth beaches','Frozen hydrocarbon grains'],a:2,why:'Organic particles rain out of the orange smog and pile into vast dark dunes.'}};
+/* =====================================================================
+   Hidden relics — reward for wandering off the path
+===================================================================== */
+const SECRETS={
+mars:[
+ {title:'Ancient Rover Wreck',text:'A dust-caked solar rover, wheels sunk in the regolith. NASA’s Opportunity was designed to last 90 days — it explored for over 14 years and drove 45 km before a global dust storm ended its mission.'},
+ {title:'Sky-Crane Debris',text:'Scorched rocket struts and cables. To land the car-sized Curiosity rover in 2012, a hovering "sky crane" platform lowered it to the surface on tethers, then flew away and crashed on purpose.'}],
+venus:[
+ {title:'Crushed Lander Hull',text:'A flattened titanium sphere, half-melted. In 1970, the Soviet Venera 7 became the first spacecraft ever to land on another planet and call home — it survived Venus for only 23 minutes.'},
+ {title:'Olivine Seam',text:'A vein of green crystal glinting through the basalt. Olivine is one of the most common volcanic minerals in the solar system — found on Earth, the Moon, Mars, and even in meteorites.'}],
+europa:[
+ {title:'Silent Relay Buoy',text:'A meteor-pocked communications buoy. Radio signals from Europa take 33 to 53 minutes to reach Earth — far too long for joystick control, so robot explorers here must think for themselves.'},
+ {title:'Frozen Plume Field',text:'Needles of fresh frost where a water plume vented and instantly froze. Europa’s gravity is only 13% of Earth’s, so the spray arcs kilometers high before snowing back down.'}],
+titan:[
+ {title:'The Huygens Probe',text:'It’s really here — the Huygens probe itself, resting where it landed in 2005. It transmitted from the surface for about 72 minutes and photographed rounded pebbles made of rock-hard water ice.'},
+ {title:'Dragonfly Test Frame',text:'A rotor test rig stamped NASA. Dragonfly, a nuclear-powered eight-rotor drone, is on its way to Titan — thick air and low gravity make flying here easier than anywhere on Earth.'}]};
+/* =====================================================================
+   Missions
+===================================================================== */
+const MISSIONS=[
+ {id:'m1', title:'First Contact',      desc:'Talk to PIP-3 on Station Nova',              ev:'talk',  n:1, xp:30},
+ {id:'m2', title:'Boots on Mars',      desc:'Travel to Mars via the Star Map console',    ev:'travel',world:'mars', n:1, xp:40},
+ {id:'m3', title:'Rock Hound',         desc:'Collect 3 mineral samples on Mars',          ev:'collect',world:'mars', res:'minerals', n:3, xp:50},
+ {id:'m4', title:'Ice Hunter',         desc:'Locate 2 buried ice deposits on Mars',       ev:'collect',world:'mars', res:'ice', n:2, xp:50},
+ {id:'m5', title:'Into the Furnace',   desc:'Take 3 data readings on Venus — mind the heat', ev:'collect',world:'venus', res:'data', n:3, xp:60},
+ {id:'m6', title:'Ocean Under the Ice',desc:'Scan 3 ice formations on Europa',            ev:'collect',world:'europa', res:'ice', n:3, xp:60},
+ {id:'m7', title:'Through the Haze',   desc:'Use the scanner pulse (E) to find 2 data readings in Titan’s fog', ev:'collect',world:'titan', res:'data', n:2, xp:60},
+ {id:'m8', title:'Home Away From Home',desc:'Build the Pressure Dome at the Colony Bay',  ev:'build', module:'dome', n:1, xp:80},
+ {id:'m9', title:'Humanity’s Future',  desc:'Complete all 5 colony modules',              ev:'build', n:5, xp:120},
+ {id:'m10',title:'Space Archaeologist',desc:'Discover all 8 hidden relics across the worlds', ev:'secret', n:8, xp:150}];
+/* =====================================================================
+   Ranks & achievements
+===================================================================== */
+const RANKS=[
+ {name:'CADET',xp:0},{name:'EXPLORER',xp:120},{name:'RESEARCHER',xp:300},
+ {name:'SENIOR SCIENTIST',xp:550},{name:'MISSION COMMANDER',xp:850}];
+const ACHIEVEMENTS=[
+ {id:'firstScan', icon:'🔬', name:'Field Scientist',        desc:'Log your first codex entry'},
+ {id:'firstTravel',icon:'🚀', name:'Leaving Home',          desc:'Set foot on another world'},
+ {id:'streak5',   icon:'🎓', name:'Straight A’s',           desc:'Answer 5 field questions in a row'},
+ {id:'relic1',    icon:'🛰', name:'Off the Beaten Path',    desc:'Discover a hidden relic'},
+ {id:'relicAll',  icon:'🏺', name:'Space Archaeologist',    desc:'Find all 8 hidden relics'},
+ {id:'worldFull', icon:'🌍', name:'World Scholar',          desc:'Complete one planet’s codex'},
+ {id:'codexFull', icon:'📚', name:'Encyclopedia Galactica', desc:'Complete the entire codex'},
+ {id:'founder',   icon:'🏗', name:'Founder of Horizon Base',desc:'Build all 5 colony modules'},
+ {id:'survivor',  icon:'💨', name:'Close Call',             desc:'Survive a suit breach'},
+ {id:'packrat',   icon:'📦', name:'Master Collector',       desc:'Gather 40 total resources'}];
+const TRAVEL_TIPS={
+ station:'Station Nova refills your suit O₂ automatically. The Colony Bay pad is where samples become buildings.',
+ mars:'Mars tip: dust storm cells <b>drift across the terrain</b> — watch their movement before you commit to a path.',
+ venus:'Venus tip: the thermal vents <b>erupt in cycles</b>. Wait for a vent to calm down, then dash past.',
+ europa:'Europa tip: radiation zones <b>sweep in slow orbits</b> around the moon. Time your crossing like a game of tag.',
+ titan:'Titan tip: the orange haze hides everything. Press <b>E</b> in open ground to fire a scanner pulse that reveals nearby signals.'};
+/* attach quizzes to facts at boot */
+Object.keys(WORLDS).forEach(id=>WORLDS[id].facts.forEach(f=>{f.quiz=QUIZZES[f.title]||null;}));
+/* =====================================================================
+   Globals
+===================================================================== */
+let renderer,camera,scene,clock;
+let titleScene,titleCam,titleObjs=null;
+let player,parts,walkT=0;
+let state='title',paused=false,activePanel=null,factOpen=false,dialogOpen=false;
+let world=null;               // runtime world data
+let oxygen=100;
+const inventory={minerals:0,ice:0,data:0};
+const built={};
+const visited={};
+const keys={};
+let botLineIdx={};
+/* progression */
+let xp=0,rankIdx=0,playSeconds=0,quizStreak=0,missionIdx=0,missionProg=0;
+const achieved={},secretsFound={};
+const stats={scans:0,correct:0,wrong:0,resources:0,secrets:0,breaches:0};
+let pendingQuiz=null,scanLock=false,shakeT=0,pulseCD=0,stepT=0;
+/* touch input */
+let joyX=0,joyY=0;
+const isTouch=(typeof window!=='undefined'&&'ontouchstart' in window)||
+  (typeof navigator!=='undefined'&&(navigator.maxTouchPoints||0)>0);
+function setupTouch(){
+  if(!isTouch)return;
+  document.body.classList.add('touch');
+  const base=document.getElementById('joyBase'),stick=document.getElementById('joyStick');
+  let jid=null,cx=0,cy=0;
+  const move=t=>{
+    let dx=t.clientX-cx,dy=t.clientY-cy;
+    const m=Math.hypot(dx,dy),max=42;
+    if(m>max){dx*=max/m;dy*=max/m;}
+    stick.style.transform='translate('+dx+'px,'+dy+'px)';
+    joyX=dx/max;joyY=dy/max;
+  };
+  base.addEventListener('touchstart',e=>{
+    e.preventDefault();
+    const t=e.changedTouches[0];jid=t.identifier;
+    const r=base.getBoundingClientRect();
+    cx=r.left+r.width/2;cy=r.top+r.height/2;
+    move(t);
+  },{passive:false});
+  base.addEventListener('touchmove',e=>{
+    e.preventDefault();
+    for(const t of e.changedTouches)if(t.identifier===jid)move(t);
+  },{passive:false});
+  const end=e=>{
+    for(const t of e.changedTouches)if(t.identifier===jid){
+      jid=null;joyX=0;joyY=0;stick.style.transform='';
+    }
+  };
+  base.addEventListener('touchend',end);
+  base.addEventListener('touchcancel',end);
+  document.getElementById('btnE').addEventListener('touchstart',e=>{
+    e.preventDefault();AudioMgr.ensure();interactPress();
+  },{passive:false});
+}
+
+/* =====================================================================
+   Procedural texture helpers
+===================================================================== */
+function canvasTex(w,h,fn){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  fn(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+function glowTex(color,inner){
+  return canvasTex(128,128,(x)=>{
+    const g=x.createRadialGradient(64,64,0,64,64,64);
+    g.addColorStop(0,inner||'rgba(255,255,255,.95)');
+    g.addColorStop(.3,color);
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=g;x.fillRect(0,0,128,128);
+  });
+}
+function glowSprite(color,scale,opacity){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(color),
+    blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,
+    opacity:opacity===undefined?1:opacity}));
+  s.material.fog=false;
+  s.scale.set(scale,scale,1);return s;
+}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+/* planet surface texture: bands OR splotches, optional craters/cracks/caps */
+function planetTex(o){
+  return canvasTex(512,256,(x,w,h)=>{
+    x.fillStyle=o.base;x.fillRect(0,0,w,h);
+    if(o.bands){
+      const n=o.bands.length;
+      for(let y=0;y<h;y++){
+        const idx=Math.abs(Math.floor(((y/h)+0.045*Math.sin(y*0.11)+0.02*Math.sin(y*0.31))*n))%n;
+        x.fillStyle=o.bands[idx];x.globalAlpha=.85;x.fillRect(0,y,w,1);
+      }
+      x.globalAlpha=1;
+    }
+    if(o.spots)for(let i=0;i<o.spots.n;i++){
+      x.globalAlpha=rnd(.12,.4);x.fillStyle=o.spots.c[Math.floor(Math.random()*o.spots.c.length)];
+      x.beginPath();x.ellipse(rnd(0,w),rnd(0,h),rnd(o.spots.r0,o.spots.r1),rnd(o.spots.r0,o.spots.r1)*.6,rnd(0,6.3),0,6.3);x.fill();
+    }
+    x.globalAlpha=1;
+    if(o.craters)for(let i=0;i<o.craters;i++){
+      const cx=rnd(0,w),cy=rnd(0,h),r=rnd(3,12);
+      x.globalAlpha=.35;x.fillStyle='#000';x.beginPath();x.arc(cx,cy,r,0,6.3);x.fill();
+      x.globalAlpha=.3;x.fillStyle='#fff';x.beginPath();x.arc(cx,cy-r*.35,r*.55,0,6.3);x.fill();
+    }
+    x.globalAlpha=1;
+    if(o.cracks)for(let i=0;i<o.cracks;i++){
+      x.strokeStyle=o.crackColor||'#9a5a3a';x.lineWidth=rnd(.6,2.2);x.globalAlpha=rnd(.3,.75);
+      x.beginPath();let px=rnd(0,w),py=rnd(0,h);x.moveTo(px,py);
+      for(let s=0;s<5;s++){px+=rnd(-90,90);py+=rnd(-40,40);x.lineTo(px,py);}
+      x.stroke();
+    }
+    x.globalAlpha=1;
+    if(o.caps){
+      const g1=x.createLinearGradient(0,0,0,h*.14);
+      g1.addColorStop(0,'rgba(255,255,255,.95)');g1.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle=g1;x.fillRect(0,0,w,h*.14);
+      const g2=x.createLinearGradient(0,h,0,h*.86);
+      g2.addColorStop(0,'rgba(255,255,255,.95)');g2.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle=g2;x.fillRect(0,h*.86,w,h*.14);
+    }
+  });
+}
+/* ground texture: speckled terrain */
+function groundTex(base,dark,light,blotch){
+  return canvasTex(512,512,(x,w,h)=>{
+    x.fillStyle=base;x.fillRect(0,0,w,h);
+    for(let i=0;i<28;i++){
+      x.globalAlpha=.09;x.fillStyle=Math.random()<.5?dark:light;
+      x.beginPath();x.ellipse(rnd(0,w),rnd(0,h),rnd(30,110),rnd(20,80),rnd(0,6.3),0,6.3);x.fill();
+    }
+    for(let i=0;i<3800;i++){
+      x.globalAlpha=rnd(.06,.2);x.fillStyle=Math.random()<.55?dark:light;
+      const s=rnd(1,3.4);x.fillRect(rnd(0,w),rnd(0,h),s,s);
+    }
+    if(blotch)for(let i=0;i<blotch.n;i++){
+      x.globalAlpha=rnd(.1,.3);x.fillStyle=blotch.c;
+      x.beginPath();x.ellipse(rnd(0,w),rnd(0,h),rnd(8,26),rnd(6,20),rnd(0,6.3),0,6.3);x.fill();
+    }
+    x.globalAlpha=1;
+  });
+}
+function stationFloorTex(){
+  return canvasTex(512,512,(x,w,h)=>{
+    x.fillStyle='#141d2c';x.fillRect(0,0,w,h);
+    for(let i=0;i<2200;i++){x.globalAlpha=rnd(.03,.1);x.fillStyle=Math.random()<.5?'#0a0f1a':'#2c3c58';
+      x.fillRect(rnd(0,w),rnd(0,h),rnd(1,3),rnd(1,3));}
+    x.globalAlpha=1;x.strokeStyle='rgba(95,216,255,.16)';x.lineWidth=2;
+    for(let i=0;i<=8;i++){const p=i*64;
+      x.beginPath();x.moveTo(p,0);x.lineTo(p,h);x.stroke();
+      x.beginPath();x.moveTo(0,p);x.lineTo(w,p);x.stroke();}
+    x.strokeStyle='rgba(95,216,255,.35)';x.lineWidth=3;
+    x.beginPath();x.arc(256,256,180,0,6.3);x.stroke();
+    x.beginPath();x.arc(256,256,60,0,6.3);x.stroke();
+  });
+}
+function addStars(sc,n){
+  const g=new THREE.BufferGeometry(),pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const th=rnd(0,Math.PI*2),ph=Math.acos(rnd(-1,1)),r=rnd(430,520);
+    pos[i*3]=r*Math.sin(ph)*Math.cos(th);
+    pos[i*3+1]=Math.abs(r*Math.cos(ph))*.9+8;
+    pos[i*3+2]=r*Math.sin(ph)*Math.sin(th);
+  }
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const m=new THREE.PointsMaterial({color:0xffffff,size:1.7,sizeAttenuation:false,transparent:true,opacity:.85});
+  m.fog=false;sc.add(new THREE.Points(g,m));
+}
+function addSun(sc,pos,scale,color){
+  const grp=new THREE.Group();grp.position.set(pos[0],pos[1],pos[2]);
+  grp.add(glowSprite(color||'rgba(255,225,160,.9)',scale*2.4,.75));
+  grp.add(glowSprite('rgba(255,245,220,.95)',scale,.95));
+  grp.add(glowSprite('rgba(255,255,255,1)',scale*.45,1));
+  sc.add(grp);return grp;
+}
+function addBgPlanet(sc,tex,size,pos,glowColor,ring){
+  const grp=new THREE.Group();grp.position.set(pos[0],pos[1],pos[2]);
+  const mat=new THREE.MeshBasicMaterial({map:tex});mat.fog=false;
+  const m=new THREE.Mesh(new THREE.SphereGeometry(size,40,28),mat);
+  grp.add(m);
+  if(glowColor)grp.add(glowSprite(glowColor,size*2.9,.35));
+  if(ring){
+    const rmat=new THREE.MeshBasicMaterial({color:ring.color,transparent:true,opacity:.55,side:THREE.DoubleSide});
+    rmat.fog=false;
+    const rg=new THREE.Mesh(new THREE.RingGeometry(size*1.35,size*2.2,60),rmat);
+    rg.rotation.x=ring.tilt||1.35;grp.add(rg);
+  }
+  sc.add(grp);
+  return {grp,mesh:m};
+}
+/* =====================================================================
+   Astronaut
+===================================================================== */
+function buildAstronaut(){
+  const g=new THREE.Group();
+  /* fabric-like suit materials — soft, matte, unmistakably NASA-white */
+  const white=new THREE.MeshStandardMaterial({color:0xf7f8fa,roughness:.82,metalness:.02});
+  const cream=new THREE.MeshStandardMaterial({color:0xe9ecf1,roughness:.85,metalness:.02});
+  const soft =new THREE.MeshStandardMaterial({color:0xcfd6df,roughness:.7, metalness:.05});
+  const dark =new THREE.MeshStandardMaterial({color:0x3a4150,roughness:.6, metalness:.2});
+  const red  =new THREE.MeshStandardMaterial({color:0xd94040,roughness:.7, metalness:.05});
+  const gold =new THREE.MeshStandardMaterial({color:0xd9a12b,roughness:.08,metalness:1,emissive:0x53390a,emissiveIntensity:.35});
+  const M=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);return m;};
+
+  /* ---- torso: rounded, puffy hard-upper-torso over a soft waist ---- */
+  const chest=M(new THREE.SphereGeometry(.46,20,16),white,0,1.44,0);
+  chest.scale.set(1,1.12,.82);g.add(chest);
+  const belly=M(new THREE.SphereGeometry(.4,18,14),white,0,1.04,.02);
+  belly.scale.set(.95,.85,.78);g.add(belly);
+  /* small chest control module (DCM) + patches */
+  g.add(M(new THREE.BoxGeometry(.26,.16,.05),soft,0,1.42,.42));
+  g.add(M(new THREE.BoxGeometry(.2,.05,.055),dark,0,1.37,.425));
+  const flagB=M(new THREE.BoxGeometry(.11,.075,.02),
+    new THREE.MeshStandardMaterial({color:0x2a4a9a,roughness:.7}),-.22,1.6,.38);
+  flagB.rotation.y=-.25;g.add(flagB);
+  const flagR=M(new THREE.BoxGeometry(.11,.026,.022),red,-.22,1.578,.382);
+  flagR.rotation.y=-.25;g.add(flagR);
+  const patch=M(new THREE.CylinderGeometry(.05,.05,.02,12),red,.22,1.6,.385);
+  patch.rotation.x=Math.PI/2;patch.rotation.z=.25;g.add(patch);
+
+  /* ---- life-support backpack (PLSS): white, rounded top ---- */
+  g.add(M(new THREE.BoxGeometry(.58,.72,.32),cream,0,1.46,-.44));
+  const packTop=M(new THREE.CylinderGeometry(.16,.16,.58,12),cream,0,1.84,-.44);
+  packTop.rotation.z=Math.PI/2;g.add(packTop);
+  g.add(M(new THREE.BoxGeometry(.46,.05,.03),soft,0,1.28,-.605));
+  g.add(M(new THREE.BoxGeometry(.46,.05,.03),soft,0,1.48,-.605));
+  g.add(M(new THREE.CylinderGeometry(.011,.011,.42,6),soft,.22,2.06,-.44));   // slim antenna, no blinker
+
+  /* ---- neck ring + helmet: white shell, gold visor inset ---- */
+  g.add(M(new THREE.CylinderGeometry(.2,.22,.09,16),soft,0,1.86,0));
+  const helm=M(new THREE.SphereGeometry(.35,22,18),white,0,2.08,0);
+  helm.scale.set(1,.96,.94);g.add(helm);
+  const visor=M(new THREE.SphereGeometry(.26,20,16),gold,0,2.07,.13);
+  visor.scale.set(.82,.72,.55);g.add(visor);
+  const rim=M(new THREE.TorusGeometry(.215,.022,10,26),soft,0,2.07,.245);
+  g.add(rim);                                                                  // visor frame
+  const lampMat=new THREE.MeshStandardMaterial({color:0xf7f8fa,roughness:.4,emissive:0xfff8dd,emissiveIntensity:.5});
+  g.add(M(new THREE.BoxGeometry(.07,.05,.06),lampMat,-.27,2.24,.14));          // helmet lights
+  g.add(M(new THREE.BoxGeometry(.07,.05,.06),lampMat, .27,2.24,.14));
+
+  /* ---- limbs: puffy white segments, soft joints, commander stripes ---- */
+  function limb(shX,shY,upper,lower,thick,o){
+    const p=new THREE.Group();p.position.set(shX,shY,0);
+    p.add(M(new THREE.SphereGeometry(thick*1.5,14,12),white,0,0,0));           // shoulder/hip puff
+    p.add(M(new THREE.CylinderGeometry(thick*1.02,thick*1.12,upper,14),white,0,-upper/2,0));
+    if(o.stripe)p.add(M(new THREE.CylinderGeometry(thick*1.14,thick*1.14,.055,14),red,0,-upper*.4,0));
+    p.add(M(new THREE.SphereGeometry(thick*1.18,14,12),cream,0,-upper,0));     // soft fabric joint
+    p.add(M(new THREE.CylinderGeometry(thick*.98,thick*.9,lower,14),white,0,-upper-lower/2,0));
+    if(o.glove){
+      p.add(M(new THREE.CylinderGeometry(thick*1.08,thick*1.08,.05,12),soft,0,-upper-lower+.02,0));
+      p.add(M(new THREE.SphereGeometry(thick*1.15,12,10),cream,0,-upper-lower-.06,0));
+    }
+    if(o.boot){
+      p.add(M(new THREE.BoxGeometry(thick*2,.17,thick*2.9),white,0,-upper-lower-.05,.05));
+      p.add(M(new THREE.BoxGeometry(thick*2.15,.06,thick*3.05),dark,0,-upper-lower-.15,.05));
+    }
+    g.add(p);return p;
+  }
+  const armL=limb(-.56,1.66,.3,.3,.095,{glove:true,stripe:true});
+  const armR=limb( .56,1.66,.3,.3,.095,{glove:true,stripe:true});
+  const legL=limb(-.19,.95,.38,.36,.12,{boot:true,stripe:true});
+  const legR=limb( .19,.95,.38,.36,.12,{boot:true,stripe:true});
+
+  /* blob shadow */
+  const sh=new THREE.Mesh(new THREE.CircleGeometry(.55,24),
+    new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35,depthWrite:false}));
+  sh.rotation.x=-Math.PI/2;sh.position.y=.02;g.add(sh);
+  return {group:g,armL,armR,legL,legR};
+}
+/* =====================================================================
+   Companion bot
+===================================================================== */
+function buildBot(color){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(.32,18,14),
+    new THREE.MeshStandardMaterial({color:0xc8d2e0,roughness:.3,metalness:.75}));
+  body.position.y=1.05;g.add(body);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.1,12,10),
+    new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:2.2}));
+  eye.position.set(0,1.08,.27);g.add(eye);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.42,.035,10,28),
+    new THREE.MeshStandardMaterial({color:0x5a6472,roughness:.3,metalness:.8}));
+  ring.rotation.x=Math.PI/2;ring.position.y=1.02;g.add(ring);
+  const ant=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.3,6),
+    new THREE.MeshStandardMaterial({color:0x8a94a5,metalness:.8}));
+  ant.position.y=1.48;g.add(ant);
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(.04,8,8),
+    new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:2.5}));
+  tip.position.y=1.64;g.add(tip);
+  const pool=glowSprite('rgba(120,220,255,.5)',1.6,.5);pool.position.y=.25;g.add(pool);
+  const sh=new THREE.Mesh(new THREE.CircleGeometry(.4,20),
+    new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false}));
+  sh.rotation.x=-Math.PI/2;sh.position.y=.02;g.add(sh);
+  return g;
+}
+/* =====================================================================
+   Per-planet visual recipes
+===================================================================== */
+const VIS={
+mars:{radius:52,sky:0x1a0b06,fog:[0x33150b,60,190],skyTop:'#12060a',skyHor:'#8a4520',mote:0xcc8855,
+  hemi:[0xffc9a0,0x4a1f0c,.85],dir:[0xffe0c0,.8,[60,80,-40]],
+  ground:['#a34e2a','#6e2f14','#c97e4e'],mount:'#6e3316',rock:'#8a4526',
+  sun:{pos:[-190,110,-300],scale:30,color:'rgba(255,220,170,.85)'},
+  hazards:[{x:16,z:-15,r:9},{x:-22,z:11,r:8},{x:5,z:27,r:7.5}],
+  bg:()=>addBgPlanet(scene,planetTex({base:'#6a6058',spots:{n:40,c:['#4a423c','#847a70'],r0:4,r1:16},craters:26}),
+       7,[150,72,-280],'rgba(180,170,160,.25)')},
+venus:{radius:52,sky:0x2b1a08,fog:[0x4a2a0e,42,140],skyTop:'#241204',skyHor:'#b8741e',mote:0xddaa55,
+  hemi:[0xffd9a0,0x5a3a10,1.05],dir:[0xfff0c8,.9,[-50,90,30]],
+  ground:['#b98a3e','#8a5c24','#dcb668'],mount:'#7c5220',rock:'#96702e',
+  sun:{pos:[120,140,-260],scale:52,color:'rgba(255,235,190,.9)'},
+  hazards:[{x:-14,z:-18,r:9.5},{x:20,z:8,r:8.5},{x:-6,z:26,r:7},{x:26,z:-24,r:7}],
+  bg:()=>addBgPlanet(scene,planetTex({base:'#8a8078',spots:{n:36,c:['#6a5f58','#a89a90'],r0:3,r1:12},craters:30}),
+       5,[-170,60,-290],'rgba(200,190,180,.2)')},
+europa:{radius:52,sky:0x05070f,fog:[0x0a0f1e,70,220],skyTop:'#01020a',skyHor:'#16283e',mote:0x88ccee,
+  hemi:[0xbfd8ff,0x1a2436,.75],dir:[0xfff4e0,.85,[70,70,50]],
+  ground:['#c8dfec','#9cb8ca','#eef8ff'],mount:'#8aa4b8',rock:'#a8c0d0',
+  groundBlotch:{n:60,c:'#a86848'},
+  sun:{pos:[210,90,-320],scale:16,color:'rgba(255,240,215,.9)'},
+  hazards:[{x:18,z:-12,r:9},{x:-20,z:-20,r:8},{x:-8,z:22,r:8.5}],
+  bg:()=>addBgPlanet(scene,planetTex({base:'#c8a878',
+       bands:['#d8b088','#a87848','#e8cfa8','#b88858','#985f38','#e0c098','#c09068','#d4a878'],
+       spots:{n:8,c:['#c05838'],r0:8,r1:22}}),
+       95,[190,110,-340],'rgba(230,190,150,.28)')},
+titan:{radius:52,sky:0x2a1606,fog:[0x53300e,20,92],skyTop:'#1c0e02',skyHor:'#b5761e',mote:0xcc9944,
+  hemi:[0xffc880,0x4a2c0c,.95],dir:[0xffdca0,.7,[-60,80,-30]],
+  ground:['#b07f3c','#7e5622','#d2a45e'],mount:'#6e4a1c',rock:'#8a6428',
+  groundBlotch:{n:30,c:'#3a4a52'},
+  sun:{pos:[-150,120,-300],scale:12,color:'rgba(255,230,190,.8)'},
+  hazards:[{x:14,z:-20,r:8.5},{x:-22,z:6,r:9},{x:8,z:26,r:7.5}],
+  bg:()=>addBgPlanet(scene,planetTex({base:'#d8c090',
+       bands:['#e0c898','#c8ac78','#ecd8ac','#bfa068','#d8bc88'],}),
+       55,[-180,95,-310],'rgba(230,210,170,.25)',{color:0xc8b088,tilt:1.25})}
+};
+/* =====================================================================
+   Scene construction
+===================================================================== */
+function disposeScene(sc){
+  if(!sc)return;
+  sc.traverse(o=>{
+    if(o.geometry)o.geometry.dispose();
+    if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(m=>{if(m.map)m.map.dispose();m.dispose();});}
+  });
+}
+function baseWorld(id){
+  disposeScene(scene);
+  scene=new THREE.Scene();
+  world={id,W:WORLDS[id],interactables:[],hazards:[],hazardObjs:[],anim:[],t:0,
+         spawn:new THREE.Vector3(0,0,9),radius:50,padGroup:null,collected:0};
+  visited[id]=true;
+}
+function addHazardZone(h,color){
+  const cs='#'+color.toString(16).padStart(6,'0');
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(h.r,48),
+    new THREE.MeshBasicMaterial({color,transparent:true,opacity:.14,depthWrite:false}));
+  disc.rotation.x=-Math.PI/2;disc.position.set(h.x,.05,h.z);scene.add(disc);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(h.r-.38,h.r,64),
+    new THREE.MeshBasicMaterial({color,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(h.x,.09,h.z);scene.add(ring);
+  const ring2=new THREE.Mesh(new THREE.RingGeometry(h.r*.55,h.r*.55+.2,48),
+    new THREE.MeshBasicMaterial({color,transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide}));
+  ring2.rotation.x=-Math.PI/2;ring2.position.set(h.x,.08,h.z);scene.add(ring2);
+  const gl=glowSprite('rgba('+((color>>16)&255)+','+((color>>8)&255)+','+(color&255)+',.5)',h.r*1.9,.28);
+  gl.position.set(h.x,.6,h.z);scene.add(gl);
+  const hz={x:h.x,z:h.z,r:h.r};
+  world.hazards.push(hz);
+  world.hazardObjs.push({h:hz,disc,ring,ring2,glow:gl,bx:h.x,bz:h.z,br:h.r,
+    i:world.hazardObjs.length,t:rnd(0,6)});
+}
+/* hidden relics — half-buried wreckage with a faint blinking beacon */
+function buildWreck(){
+  const g=new THREE.Group();
+  const hull=new THREE.MeshStandardMaterial({color:0x4a4f58,roughness:.6,metalness:.7});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.5,.5,.95),hull);
+  body.position.y=.18;body.rotation.set(.12,rnd(0,3),-.18);g.add(body);
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(1.2,.04,.7),
+    new THREE.MeshStandardMaterial({color:0x22335a,roughness:.4,metalness:.5}));
+  panel.position.set(.7,.5,.2);panel.rotation.set(.5,.4,.3);g.add(panel);
+  const strut=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1.1,8),hull);
+  strut.position.set(-.5,.5,-.3);strut.rotation.z=.8;g.add(strut);
+  const beacon=new THREE.Mesh(new THREE.SphereGeometry(.07,8,8),
+    new THREE.MeshStandardMaterial({color:0xffc46b,emissive:0xffa030,emissiveIntensity:2}));
+  beacon.position.set(.2,.75,0);g.add(beacon);
+  return {g,beacon};
+}
+function addSecrets(id,radius){
+  (SECRETS[id]||[]).forEach((s,i)=>{
+    const a=(i*2.4+id.length)+rnd(-.4,.4),r=radius-rnd(4,9);
+    const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    const w=buildWreck();w.g.position.set(x,0,z);scene.add(w.g);
+    world.anim.push({type:'blink',grp:w.beacon,t:rnd(0,4)});
+    world.interactables.push({kind:'secret',secret:s,grp:w.g,x,z,
+      label:'Investigate wreckage'});
+  });
+}
+/* atmosphere sky dome (vertical gradient, sits inside the star sphere) */
+function skyDome(top,hor){
+  const tex=canvasTex(16,256,(x,w,h)=>{
+    const g=x.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,top);g.addColorStop(.62,top);g.addColorStop(1,hor);
+    x.fillStyle=g;x.fillRect(0,0,w,h);
+  });
+  const mat=new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,transparent:true,opacity:.88});
+  mat.fog=false;
+  const m=new THREE.Mesh(new THREE.SphereGeometry(400,20,14),mat);
+  m.position.y=-30;scene.add(m);
+}
+const NODE_LABEL={minerals:'Scan mineral deposit',ice:'Scan ice formation',data:'Take data reading'};
+function nodeShape(res){
+  if(res==='minerals'){
+    const g=new THREE.Group();
+    const m=new THREE.MeshStandardMaterial({color:0x9a5a20,roughness:.3,metalness:.4,
+      emissive:0xff9430,emissiveIntensity:.75});
+    [[0,.0,0,.42],[.28,-.12,.14,.26],[-.24,-.16,-.1,.22]].forEach(s=>{
+      const c=new THREE.Mesh(new THREE.OctahedronGeometry(s[3]),m);
+      c.position.set(s[0],s[1],s[2]);c.rotation.set(rnd(0,1),rnd(0,3),rnd(0,1));g.add(c);});
+    return g;
+  }
+  if(res==='ice')return new THREE.Mesh(new THREE.IcosahedronGeometry(.5),
+    new THREE.MeshStandardMaterial({color:0x8ac8e8,roughness:.15,metalness:.1,
+      emissive:0x55c0ff,emissiveIntensity:.7,transparent:true,opacity:.92}));
+  return new THREE.Mesh(new THREE.TorusKnotGeometry(.3,.1,64,10),
+    new THREE.MeshStandardMaterial({color:0x7a4ab0,roughness:.3,metalness:.5,
+      emissive:0xb060ff,emissiveIntensity:.9}));
+}
+const NODE_GLOW={minerals:'rgba(255,170,80,.6)',ice:'rgba(110,210,255,.6)',data:'rgba(190,120,255,.6)'};
+const NODE_POOL={minerals:0xffa050,ice:0x6ed2ff,data:0xbe78ff};
+function addNode(fact,x,z){
+  const grp=new THREE.Group();grp.position.set(x,0,z);
+  const shape=nodeShape(fact.res);shape.position.y=1.15;grp.add(shape);
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(1.5,32),
+    new THREE.MeshBasicMaterial({color:NODE_POOL[fact.res],transparent:true,opacity:.3,
+      blending:THREE.AdditiveBlending,depthWrite:false}));
+  pool.rotation.x=-Math.PI/2;pool.position.y=.06;grp.add(pool);
+  const gl=glowSprite(NODE_GLOW[fact.res],3.6,.55);gl.position.y=1.1;grp.add(gl);
+  scene.add(grp);
+  const it={kind:'node',fact,grp,shape,x,z,label:NODE_LABEL[fact.res],dead:false};
+  world.interactables.push(it);
+  world.anim.push({type:'node',grp:shape,t:rnd(0,6),baseY:1.15});
+}
+function scatterNodes(facts,radius){
+  const placed=[];
+  facts.forEach(f=>{
+    for(let tries=0;tries<40;tries++){
+      const a=rnd(0,Math.PI*2),r=rnd(13,radius-7);
+      const x=Math.cos(a)*r,z=Math.sin(a)*r;
+      if(Math.hypot(x,z-9)<7)continue;                     // keep spawn clear
+      if(placed.some(p=>Math.hypot(p[0]-x,p[1]-z)<7))continue;
+      placed.push([x,z]);addNode(f,x,z);return;
+    }
+    const a=rnd(0,Math.PI*2);addNode(f,Math.cos(a)*30,Math.sin(a)*30);
+  });
+}
+function addLandingPad(){
+  const pad=new THREE.Mesh(new THREE.CylinderGeometry(3,3.3,.22,36),
+    new THREE.MeshStandardMaterial({color:0x2a3444,roughness:.5,metalness:.6}));
+  pad.position.set(0,.11,9);scene.add(pad);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(2.85,.07,10,48),
+    new THREE.MeshStandardMaterial({color:0x5fd8ff,emissive:0x38b8ff,emissiveIntensity:1.6}));
+  rim.rotation.x=Math.PI/2;rim.position.set(0,.24,9);scene.add(rim);
+  world.anim.push({type:'blink',grp:rim,t:rnd(0,4)});          // pad ring breathes
+  const gl=glowSprite('rgba(95,216,255,.5)',7,.3);gl.position.set(0,.8,9);scene.add(gl);
+}
+function addBotTo(x,z,color,label){
+  const bot=buildBot(color);bot.position.set(x,0,z);scene.add(bot);
+  world.anim.push({type:'bot',grp:bot,t:rnd(0,6)});
+  world.interactables.push({kind:'bot',grp:bot,x,z,label:'Talk to '+label});
+}
+function buildPlanet(id){
+  baseWorld(id);
+  const V=VIS[id],W=WORLDS[id];
+  world.radius=V.radius-2;
+  scene.background=new THREE.Color(V.sky);
+  scene.fog=new THREE.Fog(V.fog[0],V.fog[1],V.fog[2]);
+  scene.add(new THREE.HemisphereLight(V.hemi[0],V.hemi[1],V.hemi[2]));
+  const dl=new THREE.DirectionalLight(V.dir[0],V.dir[1]);
+  dl.position.set(V.dir[2][0],V.dir[2][1],V.dir[2][2]);scene.add(dl);
+  const rimL=new THREE.DirectionalLight(0x9fc8ff,.3);          // cool rim light for depth
+  rimL.position.set(-V.dir[2][0],40,-V.dir[2][2]);scene.add(rimL);
+  /* terrain */
+  const gt=groundTex(V.ground[0],V.ground[1],V.ground[2],V.groundBlotch);
+  gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(5,5);
+  const ground=new THREE.Mesh(new THREE.CircleGeometry(V.radius+22,72),
+    new THREE.MeshStandardMaterial({map:gt,roughness:1,metalness:0}));
+  ground.rotation.x=-Math.PI/2;scene.add(ground);
+  /* horizon mountains */
+  const mmat=new THREE.MeshStandardMaterial({color:V.mount,roughness:1});
+  for(let i=0;i<26;i++){
+    const a=i/26*Math.PI*2+rnd(-.08,.08),r=V.radius+rnd(6,16);
+    const hgt=rnd(5,15);
+    const c=new THREE.Mesh(new THREE.ConeGeometry(rnd(4,9),hgt,7),mmat);
+    c.position.set(Math.cos(a)*r,hgt/2-.5,Math.sin(a)*r);
+    c.rotation.y=rnd(0,3);scene.add(c);
+  }
+  /* rocks */
+  const rmat=new THREE.MeshStandardMaterial({color:V.rock,roughness:.95});
+  for(let i=0;i<16;i++){
+    const a=rnd(0,Math.PI*2),r=rnd(12,V.radius-6);
+    const x=Math.cos(a)*r,z=Math.sin(a)*r;
+    if(Math.hypot(x,z-9)<6)continue;
+    const s=rnd(.4,1.5);
+    const rk=new THREE.Mesh(new THREE.DodecahedronGeometry(s),rmat);
+    rk.position.set(x,s*.5,z);rk.rotation.set(rnd(0,3),rnd(0,3),rnd(0,3));scene.add(rk);
+  }
+  /* sky */
+  addStars(scene,id==='venus'?220:id==='titan'?130:800);
+  if(V.skyTop)skyDome(V.skyTop,V.skyHor);
+  addSun(scene,V.sun.pos,V.sun.scale,V.sun.color);
+  if(V.bg)V.bg();
+  if(V.mote)addMotes(V.mote,90);
+  /* gameplay */
+  V.hazards.forEach(h=>addHazardZone(h,W.hazardColor));
+  scatterNodes(W.facts,V.radius);
+  addSecrets(id,V.radius);
+  addLandingPad();
+  addBotTo(3.4,5.5,0x5fd8ff,W.botName);
+  finishWorld();
+}
+function buildStation(){
+  baseWorld('station');
+  world.radius=19;
+  scene.background=new THREE.Color(0x01030a);
+  scene.add(new THREE.HemisphereLight(0x9fc4ff,0x0a1220,.95));
+  const dl=new THREE.DirectionalLight(0xfff2dd,.8);dl.position.set(50,70,30);scene.add(dl);
+  /* platform */
+  const deck=new THREE.Mesh(new THREE.CylinderGeometry(21,23,2,64),
+    new THREE.MeshStandardMaterial({color:0x1c2536,roughness:.6,metalness:.7}));
+  deck.position.y=-1;scene.add(deck);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(21,64),
+    new THREE.MeshStandardMaterial({map:stationFloorTex(),roughness:.7,metalness:.4}));
+  floor.rotation.x=-Math.PI/2;floor.position.y=.01;scene.add(floor);
+  const edge=new THREE.Mesh(new THREE.TorusGeometry(21,.14,10,80),
+    new THREE.MeshStandardMaterial({color:0x5fd8ff,emissive:0x2fa8e8,emissiveIntensity:1.8}));
+  edge.rotation.x=Math.PI/2;edge.position.y=.3;scene.add(edge);
+  /* rail posts */
+  const pmat=new THREE.MeshStandardMaterial({color:0x3a4a62,roughness:.4,metalness:.8});
+  for(let i=0;i<14;i++){
+    const a=i/14*Math.PI*2;
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,1.1,8),pmat);
+    post.position.set(Math.cos(a)*20.4,.55,Math.sin(a)*20.4);scene.add(post);
+    const lite=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),
+      new THREE.MeshStandardMaterial({color:0x5fd8ff,emissive:0x38c0ff,emissiveIntensity:2}));
+    lite.position.set(Math.cos(a)*20.4,1.18,Math.sin(a)*20.4);scene.add(lite);
+  }
+  /* star map console */
+  const cx=-7,cz=-6;
+  const ped=new THREE.Mesh(new THREE.CylinderGeometry(.5,.7,1.15,14),pmat);
+  ped.position.set(cx,.57,cz);scene.add(ped);
+  const scr=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.05,.1),
+    new THREE.MeshStandardMaterial({color:0x0a2a3a,emissive:0x1fa8d8,emissiveIntensity:1.1}));
+  scr.position.set(cx,1.7,cz);scr.rotation.x=-.3;scr.rotation.y=.55;scene.add(scr);
+  const holo=new THREE.Mesh(new THREE.SphereGeometry(.35,18,14),
+    new THREE.MeshStandardMaterial({color:0x2a7ad8,emissive:0x2a9ad8,emissiveIntensity:1.2,
+      transparent:true,opacity:.75,wireframe:true}));
+  holo.position.set(cx,2.6,cz);scene.add(holo);
+  world.anim.push({type:'spin',grp:holo});
+  const cgl=glowSprite('rgba(80,200,255,.55)',5,.5);cgl.position.set(cx,1.8,cz);scene.add(cgl);
+  world.interactables.push({kind:'console',x:cx,z:cz,label:'Access Star Map'});
+  /* colony bay pad */
+  const px=8,pz=-5;
+  const cpad=new THREE.Mesh(new THREE.CylinderGeometry(4.4,4.7,.3,40),
+    new THREE.MeshStandardMaterial({color:0x22303e,roughness:.5,metalness:.7}));
+  cpad.position.set(px,.15,pz);scene.add(cpad);
+  const crim=new THREE.Mesh(new THREE.TorusGeometry(4.2,.08,10,56),
+    new THREE.MeshStandardMaterial({color:0x7affc8,emissive:0x3ad890,emissiveIntensity:1.7}));
+  crim.rotation.x=Math.PI/2;crim.position.set(px,.32,pz);scene.add(crim);
+  world.anim.push({type:'blink',grp:crim,t:rnd(0,4)});
+  const pgl=glowSprite('rgba(120,255,200,.4)',9,.3);pgl.position.set(px,1,pz);scene.add(pgl);
+  world.interactables.push({kind:'pad',x:px,z:pz,label:'Open Colony Bay'});
+  world.padGroup=new THREE.Group();world.padGroup.position.set(px,.3,pz);
+  scene.add(world.padGroup);refreshPadModules();
+  /* bot */
+  addBotTo(2.5,4,0x7affc8,'PIP-3');
+  /* the colony comes alive as modules are built */
+  if(built.power){                                  // comm tower, blinking
+    const tw=new THREE.Group();tw.position.set(13,0,-10);
+    const mast=new THREE.Mesh(new THREE.CylinderGeometry(.08,.16,5,8),pmat);
+    mast.position.y=2.5;tw.add(mast);
+    const dish=new THREE.Mesh(new THREE.ConeGeometry(.6,.4,12),
+      new THREE.MeshStandardMaterial({color:0x8a94a5,metalness:.8,roughness:.3}));
+    dish.position.y=4.6;dish.rotation.x=1.1;tw.add(dish);
+    const bl=new THREE.Mesh(new THREE.SphereGeometry(.1,8,8),
+      new THREE.MeshStandardMaterial({color:0xff5544,emissive:0xff3322,emissiveIntensity:2.5}));
+    bl.position.y=5.1;tw.add(bl);scene.add(tw);
+    world.anim.push({type:'blink',grp:bl,t:0});
+  }
+  if(Object.keys(built).length>=MODULES.length){    // colonists arrive
+    for(let i=0;i<2;i++){
+      const c=new THREE.Group();
+      const suit=new THREE.Mesh(new THREE.CylinderGeometry(.17,.2,.5,10),
+        new THREE.MeshStandardMaterial({color:0xf2f4f7,roughness:.55}));
+      suit.position.y=.5;c.add(suit);
+      const hd=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),
+        new THREE.MeshStandardMaterial({color:0xf2f4f7,roughness:.4}));
+      hd.position.y=.92;c.add(hd);
+      const vz=new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),
+        new THREE.MeshStandardMaterial({color:0xe8b23a,metalness:.9,roughness:.15}));
+      vz.position.set(0,.92,.08);c.add(vz);
+      c.position.set(px+rnd(-3,3),0,pz+rnd(2,5));
+      scene.add(c);
+      world.anim.push({type:'wander',grp:c,cx:px,cz:pz,tx:c.position.x,tz:c.position.z,t:rnd(0,3)});
+    }
+  }
+  addMotes(0x5fd8ff,30);
+  /* sky: Earth + Moon + sun */
+  addStars(scene,1100);
+  addSun(scene,[240,100,-300],26,'rgba(255,240,210,.9)');
+  addBgPlanet(scene,planetTex({base:'#2a62b8',
+    spots:{n:26,c:['#2f8a4a','#6aa85a','#c8a86a'],r0:8,r1:26},caps:true}),
+    30,[-150,55,-280],'rgba(110,180,255,.3)');
+  const moonT=planetTex({base:'#9a9a96',spots:{n:30,c:['#7a7a76','#b8b8b2'],r0:3,r1:10},craters:24});
+  addBgPlanet(scene,moonT,6,[-105,78,-250],null);
+  finishWorld();
+}
+function refreshPadModules(){
+  if(!world||!world.padGroup)return;
+  while(world.padGroup.children.length)world.padGroup.remove(world.padGroup.children[0]);
+  const mk={
+    dome:()=>new THREE.Mesh(new THREE.SphereGeometry(.9,18,12,0,Math.PI*2,0,Math.PI/2),
+      new THREE.MeshStandardMaterial({color:0xdfeaff,transparent:true,opacity:.55,roughness:.15,
+        emissive:0x8ab8ff,emissiveIntensity:.3})),
+    water:()=>new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,1.1,14),
+      new THREE.MeshStandardMaterial({color:0x2a7a9a,emissive:0x38b8e8,emissiveIntensity:.7})),
+    shield:()=>{const t=new THREE.Mesh(new THREE.TorusGeometry(.55,.13,10,24),
+      new THREE.MeshStandardMaterial({color:0x8a5ad8,emissive:0xa060ff,emissiveIntensity:.9}));
+      t.rotation.x=Math.PI/2.4;t.position.y=.5;const g=new THREE.Group();g.add(t);return g;},
+    thermal:()=>new THREE.Mesh(new THREE.BoxGeometry(.8,.8,.8),
+      new THREE.MeshStandardMaterial({color:0xc87a3a,emissive:0xff8830,emissiveIntensity:.5})),
+    power:()=>{const g=new THREE.Group();
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1,8),
+        new THREE.MeshStandardMaterial({color:0x8a94a5,metalness:.8}));pole.position.y=.5;g.add(pole);
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(1.3,.05,.7),
+        new THREE.MeshStandardMaterial({color:0x1a2a5a,emissive:0x3a5aff,emissiveIntensity:.8}));
+      panel.position.y=1;panel.rotation.z=.3;g.add(panel);return g;}
+  };
+  const ids=MODULES.filter(m=>built[m.id]).map(m=>m.id);
+  ids.forEach((id,i)=>{
+    const a=i/5*Math.PI*2-Math.PI/2;
+    const m=mk[id]();m.position.x+=Math.cos(a)*2.4;m.position.z+=Math.sin(a)*2.4;m.position.y+=.4;
+    if(id==='dome'){                                 // plants grow inside the dome
+      for(let p=0;p<3;p++){
+        const plant=new THREE.Mesh(new THREE.ConeGeometry(.09,.3,6),
+          new THREE.MeshStandardMaterial({color:0x3faf5f,emissive:0x1a7a3a,emissiveIntensity:.5}));
+        plant.position.set(rnd(-.4,.4),.15,rnd(-.4,.4));m.add(plant);
+      }
+    }
+    world.padGroup.add(m);
+    if(id===lastBuiltId){                            // new building rises with a bounce
+      m.scale.set(.02,.02,.02);
+      world.anim.push({type:'grow',grp:m,t:0});
+    }
+  });
+  lastBuiltId=null;
+}
+let lastBuiltId=null;
+function finishWorld(){
+  scene.add(player.group);
+  player.group.position.copy(world.spawn);
+  player.group.rotation.y=Math.PI;
+  camSnap();
+  updateHUD();
+}
+/* =====================================================================
+   Audio manager — procedural music, ambience, and SFX (no audio files)
+===================================================================== */
+const MUSIC_CFG={
+ menu:   {root:110.00,wave:'sine',    bar:5.0,cut:1400,wind:.020,sparkle:.5,
+          chords:[[0,7,14,19],[-2,5,12,17],[3,10,17,22],[0,7,16,19]]},
+ station:{root:130.81,wave:'triangle',bar:4.6,cut:1200,wind:.014,sparkle:.35,
+          chords:[[0,7,16],[5,12,21],[-4,7,14],[0,9,16]]},
+ mars:   {root:146.83,wave:'sawtooth',bar:5.4,cut:520, wind:.05, sparkle:.25,
+          chords:[[0,7,15],[3,10,17],[-2,5,14],[0,7,14]]},
+ venus:  {root:116.54,wave:'square',  bar:4.2,cut:380, wind:.065,sparkle:.1,pulse:true,
+          chords:[[0,6,13],[0,7,15],[1,7,13],[-1,6,14]]},
+ europa: {root:220.00,wave:'sine',    bar:6.2,cut:2400,wind:.018,sparkle:.6,
+          chords:[[0,7,19],[3,14,22],[-2,10,17],[5,12,24]]},
+ titan:  {root:82.41, wave:'sine',    bar:7.0,cut:900, wind:.055,sparkle:.2,
+          chords:[[0,12,19],[0,10,17],[0,8,15],[-2,10,17]]}};
+const AudioMgr={
+ ctx:null,master:null,musicG:null,sfxG:null,windG:null,noiseBuf:null,
+ vol:{master:.8,music:.45,sfx:.75},want:'menu',cur:null,timer:null,ci:0,
+ ensure(){
+   if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume();return true;}
+   try{
+     const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
+     this.ctx=new C();
+     this.master=this.ctx.createGain();this.master.connect(this.ctx.destination);
+     this.musicG=this.ctx.createGain();this.musicG.connect(this.master);
+     this.sfxG=this.ctx.createGain();this.sfxG.connect(this.master);
+     this.windG=this.ctx.createGain();this.windG.gain.value=0;this.windG.connect(this.master);
+     const len=this.ctx.sampleRate*2,buf=this.ctx.createBuffer(1,len,this.ctx.sampleRate);
+     const d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+     this.noiseBuf=buf;
+     const src=this.ctx.createBufferSource();src.buffer=buf;src.loop=true;
+     const lp=this.ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=380;
+     src.connect(lp);lp.connect(this.windG);src.start();
+     this.applyVol();
+     if(this.want)this.switchTo(this.want);
+     return true;
+   }catch(e){return false;}
+ },
+ applyVol(){
+   if(!this.ctx)return;
+   this.master.gain.value=this.vol.master*this.vol.master;
+   this.musicG.gain.value=this.vol.music*this.vol.music*.9;
+   this.sfxG.gain.value=this.vol.sfx*this.vol.sfx;
+ },
+ setVol(k,v){this.vol[k]=v;this.applyVol();},
+ play(id){this.want=id;if(this.ctx)this.switchTo(id);},
+ switchTo(id){
+   if(this.cur===id)return;
+   this.cur=id;this.ci=0;
+   if(this.timer)clearInterval(this.timer);
+   const cfg=MUSIC_CFG[id];if(!cfg)return;
+   this.windG.gain.setTargetAtTime(cfg.wind,this.ctx.currentTime,1.2);
+   const bar=()=>this.chord(cfg);
+   bar();this.timer=setInterval(bar,cfg.bar*1000);
+ },
+ chord(cfg){
+   if(!this.ctx)return;
+   const t=this.ctx.currentTime,semis=cfg.chords[this.ci%cfg.chords.length];this.ci++;
+   semis.forEach(s=>{
+     [0,3].forEach(det=>{                       // two slightly detuned voices
+       const o=this.ctx.createOscillator(),g=this.ctx.createGain(),f=this.ctx.createBiquadFilter();
+       o.type=cfg.wave;o.frequency.value=cfg.root*Math.pow(2,s/12);o.detune.value=det;
+       f.type='lowpass';f.frequency.value=cfg.cut;
+       g.gain.setValueAtTime(.0001,t);
+       g.gain.linearRampToValueAtTime(.028,t+cfg.bar*.35);
+       g.gain.linearRampToValueAtTime(.0001,t+cfg.bar*1.05);
+       o.connect(f);f.connect(g);g.connect(this.musicG);
+       o.start(t);o.stop(t+cfg.bar*1.1);
+     });
+   });
+   if(Math.random()<cfg.sparkle){                // high lonely note
+     const o=this.ctx.createOscillator(),g=this.ctx.createGain();
+     o.type='sine';o.frequency.value=cfg.root*4*Math.pow(2,semis[Math.floor(Math.random()*semis.length)]/12);
+     const st=t+rnd(.5,cfg.bar*.6);
+     g.gain.setValueAtTime(.0001,st);g.gain.linearRampToValueAtTime(.035,st+.05);
+     g.gain.exponentialRampToValueAtTime(.0001,st+2.2);
+     o.connect(g);g.connect(this.musicG);o.start(st);o.stop(st+2.3);
+   }
+   if(cfg.pulse){                                // tense low pulse (Venus)
+     for(let i=0;i<2;i++){
+       const o=this.ctx.createOscillator(),g=this.ctx.createGain();
+       o.type='sine';o.frequency.value=cfg.root/2;
+       const st=t+i*cfg.bar/2;
+       g.gain.setValueAtTime(.0001,st);g.gain.linearRampToValueAtTime(.05,st+.04);
+       g.gain.exponentialRampToValueAtTime(.0001,st+.7);
+       o.connect(g);g.connect(this.musicG);o.start(st);o.stop(st+.8);
+     }
+   }
+ },
+ noiseBurst(dur,freq,vol,type){
+   if(!this.ensure())return;
+   const t=this.ctx.currentTime;
+   const src=this.ctx.createBufferSource();src.buffer=this.noiseBuf;
+   const f=this.ctx.createBiquadFilter();f.type=type||'bandpass';f.frequency.value=freq;f.Q.value=1.1;
+   const g=this.ctx.createGain();
+   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+   src.connect(f);f.connect(g);g.connect(this.sfxG);
+   src.start(t);src.stop(t+dur+.05);
+ },
+ sweep(f0,f1,dur,type,vol){
+   if(!this.ensure())return;
+   const t=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();
+   o.type=type||'sine';
+   o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+   g.gain.setValueAtTime(vol||.1,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+   o.connect(g);g.connect(this.sfxG);o.start(t);o.stop(t+dur+.05);
+ }};
+function sfx(freqs,dur,type,vol){
+  if(!AudioMgr.ensure())return;
+  const AC=AudioMgr.ctx,t0=AC.currentTime;
+  dur=dur||.11;type=type||'sine';vol=vol===undefined?.12:vol;
+  freqs.forEach((f,i)=>{
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(vol,t0+i*dur);
+    g.gain.exponentialRampToValueAtTime(.0001,t0+(i+1)*dur);
+    o.connect(g);g.connect(AudioMgr.sfxG);
+    o.start(t0+i*dur);o.stop(t0+(i+1)*dur+.02);
+  });
+}
+const SND={
+ hover:()=>sfx([1250],.035,'sine',.018),
+ click:()=>sfx([850,1150],.05,'sine',.05),
+ scan:()=>{AudioMgr.sweep(400,1600,.8,'sine',.06);AudioMgr.noiseBurst(.5,2000,.02);},
+ collect:()=>sfx([659,880,1175],.08,'sine',.09),
+ correct:()=>sfx([523,659,784,1047],.09,'triangle',.11),
+ wrong:()=>sfx([330,262,220],.13,'sine',.08),
+ secret:()=>sfx([440,554,659,880,1109],.1,'sine',.1),
+ launch:()=>{AudioMgr.sweep(90,650,1.4,'sawtooth',.05);AudioMgr.noiseBurst(1.6,700,.09,'lowpass');},
+ land:()=>{AudioMgr.sweep(300,50,.5,'sine',.16);AudioMgr.noiseBurst(.7,300,.12,'lowpass');},
+ build:()=>{sfx([392,494,587,784],.1,'triangle',.12);AudioMgr.noiseBurst(.6,900,.06);},
+ mission:()=>sfx([523,659,784,1047,1319],.11,'sine',.11),
+ achieve:()=>sfx([784,988,1175,1568],.09,'triangle',.1),
+ rankup:()=>sfx([392,523,659,784,1047,1319],.12,'sine',.12),
+ alarm:()=>sfx([880,0.1,880],.1,'square',.05),
+ radio:()=>sfx([620,840,720,940],.045,'square',.03),
+ step:()=>AudioMgr.noiseBurst(.06,260+Math.random()*160,.05),
+ breach:()=>{sfx([220,180,150],.14,'triangle',.1);AudioMgr.noiseBurst(1,500,.1,'lowpass');},
+ open:()=>sfx([520,700],.06,'sine',.05),
+ pulse:()=>AudioMgr.sweep(1400,300,.9,'sine',.05)};
+/* =====================================================================
+   Banner queue (missions / achievements / arrivals / rank-ups)
+===================================================================== */
+const bannerQ=[];let bannerBusy=false;
+function banner(k,t){bannerQ.push([k,t]);pumpBanner();}
+function pumpBanner(){
+  if(bannerBusy||!bannerQ.length)return;
+  bannerBusy=true;const [k,t]=bannerQ.shift();
+  const el=document.getElementById('bannerWrap');
+  document.getElementById('bannerK').textContent=k;
+  document.getElementById('bannerT').textContent=t;
+  el.classList.add('show');
+  setTimeout(()=>{el.classList.remove('show');
+    setTimeout(()=>{bannerBusy=false;pumpBanner();},500);},2600);
+}
+/* =====================================================================
+   XP / ranks / achievements
+===================================================================== */
+function addXP(n){
+  xp+=n;
+  while(rankIdx<RANKS.length-1&&xp>=RANKS[rankIdx+1].xp){
+    rankIdx++;banner('PROMOTION EARNED',RANKS[rankIdx].name);SND.rankup();
+  }
+  updateHUD();
+}
+function unlock(id){
+  if(achieved[id])return;
+  achieved[id]=true;
+  const a=ACHIEVEMENTS.find(x=>x.id===id);
+  banner('ACHIEVEMENT UNLOCKED',a.name);SND.achieve();
+  xp+=20;updateHUD();
+}
+function checkAchievements(){
+  const PL=['mars','venus','europa','titan'];
+  if(stats.scans>=1)unlock('firstScan');
+  if(PL.some(id=>visited[id]))unlock('firstTravel');
+  if(quizStreak>=5)unlock('streak5');
+  if(stats.secrets>=1)unlock('relic1');
+  if(stats.secrets>=8)unlock('relicAll');
+  if(PL.some(id=>WORLDS[id].facts.every(f=>f.found)))unlock('worldFull');
+  if(PL.every(id=>WORLDS[id].facts.every(f=>f.found)))unlock('codexFull');
+  if(Object.keys(built).length===5)unlock('founder');
+  if(stats.breaches>=1)unlock('survivor');
+  if(stats.resources>=40)unlock('packrat');
+}
+/* =====================================================================
+   Mission system
+===================================================================== */
+function updateMissionHUD(pulse){
+  const el=document.getElementById('missionCard');
+  if(missionIdx>=MISSIONS.length){
+    document.getElementById('mKicker').textContent='ALL MISSIONS COMPLETE';
+    document.getElementById('mTitle').textContent='Free Exploration';
+    document.getElementById('mDesc').textContent='The frontier is yours, Commander.';
+    document.getElementById('mProgFill').style.width='100%';
+    document.getElementById('mCount').textContent='';return;
+  }
+  const m=MISSIONS[missionIdx];
+  document.getElementById('mKicker').textContent='MISSION '+String(missionIdx+1).padStart(2,'0');
+  document.getElementById('mTitle').textContent=m.title;
+  document.getElementById('mDesc').textContent=m.desc;
+  document.getElementById('mProgFill').style.width=Math.min(100,missionProg/m.n*100)+'%';
+  document.getElementById('mCount').textContent=Math.min(missionProg,m.n)+' / '+m.n;
+  if(pulse){el.classList.remove('pulse');el.classList.add('pulse');}
+}
+function syncMissionProg(){
+  if(missionIdx>=MISSIONS.length)return;
+  const m=MISSIONS[missionIdx];
+  if(m.ev==='build')missionProg=m.module?(built[m.module]?1:0):Object.keys(built).length;
+  else if(m.ev==='secret')missionProg=stats.secrets;
+  else if(m.ev==='travel'&&m.world&&visited[m.world])missionProg=1;
+  if(missionProg>=m.n)completeMission();
+}
+function completeMission(){
+  const m=MISSIONS[missionIdx];
+  banner('MISSION COMPLETE',m.title);SND.mission();
+  xp+=m.xp;
+  while(rankIdx<RANKS.length-1&&xp>=RANKS[rankIdx+1].xp){
+    rankIdx++;banner('PROMOTION EARNED',RANKS[rankIdx].name);SND.rankup();
+  }
+  missionIdx++;missionProg=0;
+  syncMissionProg();
+  updateMissionHUD(true);updateHUD();
+}
+function missionEvent(ev,detail){
+  if(missionIdx>=MISSIONS.length)return;
+  detail=detail||{};
+  const m=MISSIONS[missionIdx];
+  if(m.ev!==ev)return;
+  if(m.world&&detail.world!==m.world)return;
+  if(m.res&&detail.res!==m.res)return;
+  if(m.module&&detail.module!==m.module)return;
+  if(ev==='build'&&!m.module)missionProg=Object.keys(built).length;
+  else if(ev==='secret')missionProg=stats.secrets;
+  else missionProg++;
+  if(missionProg>=m.n)completeMission();
+  else updateMissionHUD(true);
+}
+/* =====================================================================
+   Particles, scanner pulse, camera shake
+===================================================================== */
+function shake(a){shakeT=Math.max(shakeT,a);}
+function burst(x,y,z,color,n){
+  if(!scene||!world)return;
+  n=n||20;
+  const pos=new Float32Array(n*3),vel=[];
+  for(let i=0;i<n;i++){
+    pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z;
+    vel.push([rnd(-3,3),rnd(1,5),rnd(-3,3)]);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const m=new THREE.PointsMaterial({color:color,size:.22,transparent:true,opacity:1,
+    blending:THREE.AdditiveBlending,depthWrite:false});
+  const pts=new THREE.Points(g,m);scene.add(pts);
+  world.anim.push({type:'burst',pts,vel,pos,life:1});
+}
+function addMotes(color,n){
+  const pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const a=rnd(0,Math.PI*2),r=rnd(4,44);
+    pos[i*3]=Math.cos(a)*r;pos[i*3+1]=rnd(.4,6);pos[i*3+2]=Math.sin(a)*r;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const m=new THREE.PointsMaterial({color:color,size:.13,transparent:true,opacity:.5,
+    blending:THREE.AdditiveBlending,depthWrite:false});
+  const pts=new THREE.Points(g,m);scene.add(pts);
+  world.anim.push({type:'motes',pts:pts});
+}
+function scannerPulse(){
+  if(pulseCD>0||!world||world.id==='station')return;
+  pulseCD=2.6;SND.pulse();
+  const p=player.group.position;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.7,1,48),
+    new THREE.MeshBasicMaterial({color:0x5fd8ff,transparent:true,opacity:.85,
+      side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(p.x,.12,p.z);scene.add(ring);
+  world.anim.push({type:'ping',ring,t:0});
+  world.interactables.forEach(it=>{
+    if(it.dead||(it.kind!=='node'&&it.kind!=='secret'))return;
+    if(Math.hypot(p.x-it.x,p.z-it.z)>32)return;
+    const col=it.kind==='secret'?0xffc46b:NODE_POOL[it.fact.res];
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(.22,.5,16,10,1,true),
+      new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.45,
+        blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+    beam.position.set(it.x,8,it.z);scene.add(beam);
+    world.anim.push({type:'beacon',beam,life:4.5});
+  });
+  toast('Scanner pulse — signals revealed','#5fd8ff');
+}
+/* =====================================================================
+   HUD + panels
+===================================================================== */
+const $=id=>document.getElementById(id);
+function codexCounts(){
+  let f=0,t=0;
+  ['mars','venus','europa','titan'].forEach(id=>WORLDS[id].facts.forEach(x=>{t++;if(x.found)f++;}));
+  return [f,t];
+}
+function updateHUD(){
+  if(!world)return;
+  $('locName').textContent=world.W.name;
+  $('locSub').textContent=world.W.sub;
+  const pct=Math.max(0,oxygen);
+  $('o2fill').style.width=pct+'%';
+  $('o2fill').className=pct<32?'low':'';
+  $('invMin').textContent=inventory.minerals;
+  $('invIce').textContent=inventory.ice;
+  $('invDat').textContent=inventory.data;
+  $('cxBadge').textContent=codexCounts()[0]+stats.secrets;
+  $('colBadge').textContent=Object.keys(built).length+'/5';
+  /* rank + XP */
+  $('rankName').textContent=RANKS[rankIdx].name;
+  const nxt=RANKS[rankIdx+1];
+  $('xpFill').style.width=(nxt?Math.min(100,(xp-RANKS[rankIdx].xp)/(nxt.xp-RANKS[rankIdx].xp)*100):100)+'%';
+  $('xpNum').textContent=xp+' XP';
+  updateMissionHUD(false);
+}
+function toast(msg,color){
+  const d=document.createElement('div');
+  d.className='toast glass';d.textContent=msg;
+  if(color)d.style.color=color;
+  $('toasts').appendChild(d);
+  setTimeout(()=>{d.style.opacity=0;},2400);
+  setTimeout(()=>d.remove(),3000);
+}
+/* popup (facts + dialogue + suit alerts) */
+function showPopup(o){
+  $('factKicker').textContent=o.kicker;
+  $('factTitle').textContent=o.title;
+  $('factText').textContent=o.text;
+  $('factGain').innerHTML=o.gain||'';
+  $('factCard').style.borderLeftColor=o.accent||'#5fd8ff';
+  $('factCard').classList.remove('good','bad');
+  if(o.cls)$('factCard').classList.add(o.cls);
+  $('factWrap').style.display='block';
+  factOpen=true;
+}
+function hidePopup(){$('factWrap').style.display='none';factOpen=false;}
+/* panels */
+const PANEL_EL={map:'mapOv',colony:'colOv',codex:'cxOv'};
+function openPanel(name){
+  if(pendingQuiz)return;
+  hidePopup();
+  Object.values(PANEL_EL).forEach(id=>$(id).classList.remove('open'));
+  if(name==='map')renderMap();
+  if(name==='colony')renderColony();
+  if(name==='codex')renderCodex();
+  $(PANEL_EL[name]).classList.add('open');
+  activePanel=name;
+  sfx([520,700],.07,'sine',.06);
+}
+function closePanels(){
+  Object.values(PANEL_EL).forEach(id=>$(id).classList.remove('open'));
+  activePanel=null;
+}
+function togglePanel(name){if(pendingQuiz)return;activePanel===name?closePanels():openPanel(name);}
+/* ---- star map ---- */
+function yieldChips(id){
+  const c={minerals:0,ice:0,data:0};
+  WORLDS[id].facts.forEach(f=>c[f.res]++);
+  return Object.keys(c).filter(k=>c[k]>0)
+    .map(k=>'<span style="color:'+RES_META[k].color+'">'+RES_META[k].icon+'×'+c[k]+'</span>').join(' &nbsp;');
+}
+function renderMap(){
+  let html='';
+  const mk=(id,accent,info)=>{
+    const W=WORLDS[id],here=world.id===id;
+    return '<div class="mapCard"><div class="mapDot" style="background:radial-gradient(circle at 35% 35%,#fff3,'+accent+');color:'+accent+'"></div>'+
+      '<h3>'+W.name+'</h3><div class="ms">'+W.sub+'</div><div class="mi">'+info+'</div>'+
+      '<button class="travelBtn" '+(here?'disabled':'')+' onclick="travelTo(\''+id+'\')">'+
+      (here?'CURRENT LOCATION':(id==='station'?'RETURN':'TRAVEL'))+'</button></div>';
+  };
+  html+=mk('station','#5fd8ff','Colony Bay · Star Map · full O₂ resupply');
+  ['mars','venus','europa','titan'].forEach(id=>{
+    const W=WORLDS[id];
+    html+=mk(id,W.accent,'<em>⚠ '+W.hazardName+'</em><br>Yields: '+yieldChips(id));
+  });
+  $('mapGrid').innerHTML=html;
+}
+/* ---- colony ---- */
+function renderColony(){
+  const here=world.id==='station';
+  $('colSub').textContent=here?'Horizon Base — construction queue':'Remote view — return to Station Nova to build';
+  let html='';
+  MODULES.forEach(m=>{
+    const done=!!built[m.id];
+    let afford=true;
+    const chips=Object.keys(m.cost).map(r=>{
+      const ok=inventory[r]>=m.cost[r];if(!ok)afford=false;
+      return '<span class="cost '+(ok?'ok':'no')+'">'+RES_META[r].icon+' '+m.cost[r]+' '+RES_META[r].label+'</span>';
+    }).join('');
+    html+='<div class="modRow"><div class="modIcon">'+m.icon+'</div><div class="modInfo"><h4>'+m.name+'</h4><p>'+m.desc+'</p>'+
+      (done?'':'<div class="costChips">'+chips+'</div>')+'</div>'+
+      (done?'<button class="buildBtn done" disabled>BUILT ✓</button>'
+           :'<button class="buildBtn" '+(afford&&here?'':'disabled')+' onclick="buildModule(\''+m.id+'\')">BUILD</button>')+
+      '</div>';
+  });
+  $('modList').innerHTML=html;
+}
+function buildModule(id){
+  const m=MODULES.find(x=>x.id===id);
+  if(!m||built[id]||world.id!=='station')return;
+  for(const r in m.cost)if(inventory[r]<m.cost[r])return;
+  for(const r in m.cost)inventory[r]-=m.cost[r];
+  built[id]=true;
+  lastBuiltId=id;
+  refreshPadModules();
+  renderColony();updateHUD();
+  SND.build();shake(.35);
+  if(world.padGroup)burst(world.padGroup.position.x,1.5,world.padGroup.position.z,0x7affc8,30);
+  toast(m.name+' constructed — power online','#8affc8');
+  missionEvent('build',{module:id});
+  checkAchievements();
+  const rebuildAlive=()=>{                                   // refresh station, keep player put
+    const pp=player.group.position.clone();
+    buildStation();
+    player.group.position.copy(pp);camSnap();
+  };
+  if(Object.keys(built).length===MODULES.length){
+    setTimeout(()=>{rebuildAlive();showCelebrate();},900);   // colonists arrive
+  }else if(id==='power'&&world.id==='station'){
+    setTimeout(rebuildAlive,600);                            // comm tower powers on
+  }
+}
+function showCelebrate(){
+  closePanels();hidePopup();
+  $('celebMods').innerHTML=MODULES.map(m=>'<span class="modDone">'+m.icon+' '+m.name+'</span>').join('');
+  const c=codexCounts(),v=['mars','venus','europa','titan'].filter(id=>visited[id]).length;
+  $('celebStats').innerHTML='Horizon Base is self-sufficient.<br>Field Codex: <b>'+c[0]+' / '+c[1]+
+    '</b> discoveries &nbsp;·&nbsp; Worlds surveyed: <b>'+v+' / 4</b><br>The frontier is yours, Rover.';
+  $('celebrate').classList.add('open');
+  sfx([523,659,784,1047,1319],.13,'sine',.12);
+}
+function closeCelebrate(){$('celebrate').classList.remove('open');}
+/* ---- codex ---- */
+function renderCodex(){
+  const c=codexCounts(),totSec=8;
+  const disc=Math.round((c[0]+stats.secrets)/(c[1]+totSec)*100);
+  $('cxSub').textContent=c[0]+' of '+c[1]+' discoveries · '+stats.secrets+' of '+totSec+' relics';
+  const mins=Math.floor(playSeconds/60),tstr=mins>=60?Math.floor(mins/60)+'h '+(mins%60)+'m':mins+'m';
+  let html='<div id="statGrid">'+
+    '<div class="statBox"><b style="color:var(--cyan)">'+RANKS[rankIdx].name.split(' ')[0]+'</b><span>Rank</span></div>'+
+    '<div class="statBox"><b>'+xp+'</b><span>XP</span></div>'+
+    '<div class="statBox"><b>'+disc+'%</b><span>Discovery</span></div>'+
+    '<div class="statBox"><b>'+stats.resources+'</b><span>Resources</span></div>'+
+    '<div class="statBox"><b>'+stats.correct+'/'+(stats.correct+stats.wrong)+'</b><span>Questions</span></div>'+
+    '<div class="statBox"><b>'+tstr+'</b><span>Explored</span></div></div>';
+  html+='<div id="achGrid">'+ACHIEVEMENTS.map(a=>
+    '<div class="ach'+(achieved[a.id]?'':' locked')+'"><span class="ai">'+a.icon+'</span>'+
+    '<span><b>'+a.name+'</b>'+a.desc+'</span></div>').join('')+'</div>';
+  ['mars','venus','europa','titan'].forEach(id=>{
+    const W=WORLDS[id];
+    const found=W.facts.filter(f=>f.found).length;
+    const secs=SECRETS[id]||[];
+    const secFound=secs.filter(s=>s.found).length;
+    const pct=Math.round((found+secFound)/(W.facts.length+secs.length)*100);
+    html+='<div class="cxWorld"><h3>'+W.name+'<i>'+found+' / '+W.facts.length+' · '+pct+'% complete</i></h3>';
+    W.facts.forEach(f=>{
+      html+=f.found
+        ?'<div class="cxEntry"><b style="color:'+RES_META[f.res].color+'">'+RES_META[f.res].icon+'</b> <b>'+f.title+'</b><p>'+f.text+'</p></div>'
+        :'<div class="cxEntry locked"><b>??? — undiscovered</b><p>Scan '+RES_META[f.res].label.toLowerCase()+' signatures on '+W.name+' to log this entry.</p></div>';
+    });
+    secs.forEach(s=>{
+      html+=s.found
+        ?'<div class="cxEntry relic"><b style="color:#ffc46b">🛰</b> <b>'+s.title+'</b><p>'+s.text+'</p></div>'
+        :'<div class="cxEntry locked relic"><b>??? — hidden relic</b><p>Something man-made lies off the beaten path on '+W.name+'…</p></div>';
+    });
+    html+='</div>';
+  });
+  $('cxList').innerHTML=html;
+}
+/* =====================================================================
+   Travel / interact / collect
+===================================================================== */
+function travelTo(id){
+  if(pendingQuiz)return;
+  if(!world||world.id===id){closePanels();return;}
+  closePanels();hidePopup();
+  SND.launch();
+  const W=WORLDS[id],accent=W.accent||'#5fd8ff';
+  const firstVisit=!visited[id];
+  $('loadName').textContent=W.name.toUpperCase();
+  $('loadSub').textContent=W.sub;
+  $('loadTip').innerHTML=TRAVEL_TIPS[id]||'';
+  $('loadPlanet').style.background='radial-gradient(circle at 35% 30%, rgba(255,255,255,.35), '+accent+' 55%, #05070f 135%)';
+  $('loadPlanet').style.color=accent;
+  $('loadFill').style.width='0%';
+  $('loadOv').classList.add('show');
+  setTimeout(()=>{$('loadFill').style.width='100%';},80);
+  setTimeout(()=>{
+    oxygen=100;
+    id==='station'?buildStation():buildPlanet(id);
+    AudioMgr.play(id);
+    missionEvent('travel',{world:id});
+    checkAchievements();
+  },950);
+  setTimeout(()=>{
+    $('loadOv').classList.remove('show');
+    SND.land();shake(.55);
+    burst(world.spawn.x,.8,world.spawn.z,0xbbaa88,26);
+    banner(firstVisit&&id!=='station'?'NEW WORLD DISCOVERED':W.sub.toUpperCase(),W.name);
+  },1800);
+}
+let nearIt=null;
+function updatePrompt(){
+  nearIt=null;let best=3.4;
+  const p=player.group.position;
+  world.interactables.forEach(it=>{
+    if(it.dead)return;
+    const d=Math.hypot(p.x-it.x,p.z-it.z);
+    if(d<best){best=d;nearIt=it;}
+  });
+  if(nearIt&&!factOpen&&!activePanel&&!paused){
+    $('promptTxt').textContent=nearIt.label;
+    $('prompt').style.display='block';
+  }else $('prompt').style.display='none';
+}
+/* --- scan sequence: pulse animation → field question → reward --- */
+function collectNode(it){
+  if(scanLock)return;
+  scanLock=true;it.dead=true;
+  SND.scan();
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.4,.6,40),
+    new THREE.MeshBasicMaterial({color:it.kind==='secret'?0xffc46b:0x5fd8ff,
+      transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false,
+      blending:THREE.AdditiveBlending}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(it.x,.12,it.z);scene.add(ring);
+  world.anim.push({type:'scanfx',ring,t:0});
+  const wid=world.id;
+  setTimeout(()=>{
+    scanLock=false;
+    if(state!=='play'||world.id!==wid)return;
+    if(it.kind==='secret'){resolveSecret(it);return;}
+    world.anim.push({type:'die',grp:it.grp});
+    if(!it.fact.found&&it.fact.quiz)openQuiz(it);
+    else resolveScan(it,null);
+  },850);
+}
+function openQuiz(it){
+  pendingQuiz=it;activePanel='quiz';
+  $('qKicker').textContent=world.W.name.toUpperCase()+' — FIELD QUESTION';
+  $('qText').textContent=it.fact.quiz.q;
+  $('qOpts').innerHTML=it.fact.quiz.o.map((o,i)=>
+    '<button class="qOpt" onclick="answerQuiz('+i+')"><b>'+String.fromCharCode(65+i)+'</b>'+o+'</button>').join('');
+  $('quizOv').classList.add('open');
+  SND.open();
+}
+function answerQuiz(i){
+  const it=pendingQuiz;if(!it)return;
+  pendingQuiz=null;activePanel=null;
+  $('quizOv').classList.remove('open');
+  resolveScan(it,i===it.fact.quiz.a);
+}
+function resolveScan(it,correct){
+  const f=it.fact,first=!f.found;
+  f.found=true;stats.scans++;
+  let amt=2,cls='',kick=world.W.name.toUpperCase()+' — FIELD SCAN COMPLETE',pre='',xtra='';
+  if(correct===true){
+    amt=3;quizStreak++;stats.correct++;addXP(15);SND.correct();
+    kick='✔ CORRECT — ANALYSIS CONFIRMED';cls='good';xtra=' · +15 XP';
+  }else if(correct===false){
+    quizStreak=0;stats.wrong++;addXP(5);SND.wrong();
+    kick='✘ NOT QUITE — HERE’S WHY';cls='bad';
+    pre=f.quiz.why+'\n\n';xtra=' · +5 XP';
+  }else{
+    SND.collect();addXP(first?10:3);xtra=first?' · +10 XP':' · +3 XP';
+  }
+  inventory[f.res]+=amt;stats.resources+=amt;
+  burst(it.x,1.2,it.z,NODE_POOL[f.res],22);
+  showPopup({kicker:kick,title:f.title,text:pre+f.text,accent:world.W.accent,cls,
+    gain:'+'+amt+' '+RES_META[f.res].icon+' '+RES_META[f.res].label+
+         (first?' · New codex entry':'')+xtra});
+  missionEvent('collect',{world:world.id,res:f.res});
+  checkAchievements();updateHUD();
+}
+function resolveSecret(it){
+  const s=it.secret,first=!s.found;
+  s.found=true;
+  if(first){stats.secrets++;addXP(25);}
+  SND.secret();
+  burst(it.x,1,it.z,0xffc46b,30);
+  if(first)banner('RELIC DISCOVERED',s.title);
+  showPopup({kicker:'HIDDEN RELIC — '+world.W.name.toUpperCase(),title:s.title,
+    text:s.text,accent:'#ffc46b',cls:'good',gain:first?'+25 XP · Logged in codex':'Already logged'});
+  missionEvent('secret',{});
+  checkAchievements();updateHUD();
+}
+function botTalk(){
+  const W=world.W,lines=W.bot;
+  const i=(botLineIdx[world.id]||0)%lines.length;
+  botLineIdx[world.id]=i+1;
+  SND.radio();
+  showPopup({kicker:'COMPANION UNIT — '+(W.botName||'PIP-3'),title:W.botName,
+    text:lines[i],accent:'#7affc8',gain:''});
+  missionEvent('talk',{});
+}
+function interactPress(){
+  if(pendingQuiz)return;
+  if(factOpen){hidePopup();return;}
+  if(activePanel||paused||state!=='play'||scanLock)return;
+  if(!nearIt){scannerPulse();return;}
+  if(nearIt.kind==='node'||nearIt.kind==='secret')collectNode(nearIt);
+  else if(nearIt.kind==='bot')botTalk();
+  else if(nearIt.kind==='console')openPanel('map');
+  else if(nearIt.kind==='pad')openPanel('colony');
+}
+function oxygenBreach(){
+  const W=world.W;
+  oxygen=65;stats.breaches++;
+  player.group.position.copy(world.spawn);
+  camSnap();shake(.85);
+  SND.breach();
+  burst(world.spawn.x,1,world.spawn.z,0x88bbff,24);
+  showPopup({kicker:'SUIT ALERT — AUTO-RECALL ENGAGED',title:W.hazardName+' overwhelmed your suit',
+    text:W.hazardTip,accent:'#ff8a6a',cls:'bad',
+    gain:'Recalled to the landing site · suit recharged to 65%'});
+  checkAchievements();
+}
+/* =====================================================================
+   Pause / help
+===================================================================== */
+function togglePause(){
+  if(state!=='play')return;
+  paused=!paused;
+  $('returnBtn').style.display=world.id==='station'?'none':'block';
+  $('pauseOv').classList.toggle('open',paused);
+  $('helpOv').classList.remove('open');
+}
+function pauseReturn(){paused=false;$('pauseOv').classList.remove('open');travelTo('station');}
+function showHelp(){$('pauseOv').classList.remove('open');$('helpOv').classList.add('open');}
+function closeHelp(){$('helpOv').classList.remove('open');if(paused)$('pauseOv').classList.add('open');}
+/* =====================================================================
+   Input
+===================================================================== */
+addEventListener('keydown',e=>{
+  if(state==='title'){if(e.code==='Enter'||e.code==='Space')startGame();return;}
+  keys[e.code]=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+  if(e.code==='KeyE'||e.code==='Enter')interactPress();
+  if(e.code==='KeyC'&&!paused)togglePanel('codex');
+  if(e.code==='KeyM'&&!paused)togglePanel('map');
+  if(e.code==='KeyB'&&!paused)togglePanel('colony');
+  if(e.code==='Escape'){
+    if(pendingQuiz)return;                 // field questions must be answered
+    if(factOpen)hidePopup();
+    else if(activePanel)closePanels();
+    else togglePause();
+  }
+});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+/* =====================================================================
+   Camera + game loop
+===================================================================== */
+const CAM_OFF=new THREE.Vector3(0,16.5,12.5);
+function camSnap(){
+  camera.position.copy(player.group.position).add(CAM_OFF);
+  camera.lookAt(player.group.position.x,1.2,player.group.position.z);
+}
+function uiBlocking(){return activePanel!==null||factOpen||paused;}
+let angleCur=Math.PI,o2beepT=0;
+function update(dt){
+  const p=player.group.position;
+  world.t+=dt;playSeconds+=dt;
+  if(pulseCD>0)pulseCD-=dt;
+  /* movement (keyboard + virtual joystick) */
+  let mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joyX;
+  let mz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joyY;
+  const mag=Math.hypot(mx,mz);
+  const moving=mag>.22&&!uiBlocking();
+  if(moving){
+    mx/=mag;mz/=mag;
+    const sp=world.id==='station'?7.5:8.5;
+    p.x+=mx*sp*dt;p.z+=mz*sp*dt;
+    const d=Math.hypot(p.x,p.z);
+    if(d>world.radius){p.x*=world.radius/d;p.z*=world.radius/d;}
+    let target=Math.atan2(mx,mz);
+    let diff=target-angleCur;
+    while(diff>Math.PI)diff-=Math.PI*2;while(diff<-Math.PI)diff+=Math.PI*2;
+    angleCur+=diff*Math.min(1,dt*12);
+    player.group.rotation.y=angleCur;
+    walkT+=dt*9;
+    stepT+=dt;if(stepT>.34){stepT=0;SND.step();}
+  }else{walkT+=(Math.round(walkT/Math.PI)*Math.PI-walkT)*Math.min(1,dt*8);stepT=.25;}
+  const sw=Math.sin(walkT)*(moving?.55:.5*Math.min(1,Math.abs(Math.sin(walkT))));
+  parts.legL.rotation.x=sw;parts.legR.rotation.x=-sw;
+  parts.armL.rotation.x=-sw*.8;parts.armR.rotation.x=sw*.8;
+  player.group.scale.y=1+Math.sin(world.t*2.2)*.006;         // idle breathing
+  /* camera follow + shake */
+  const tgt=p.clone().add(CAM_OFF);
+  camera.position.lerp(tgt,Math.min(1,dt*5));
+  if(shakeT>0){
+    camera.position.x+=rnd(-1,1)*shakeT*.4;
+    camera.position.y+=rnd(-1,1)*shakeT*.3;
+    camera.position.z+=rnd(-1,1)*shakeT*.4;
+    shakeT=Math.max(0,shakeT-dt*1.2);
+  }
+  camera.lookAt(p.x,1.2,p.z);
+  /* ---- per-planet hazard mechanics ---- */
+  world.hazardObjs.forEach(o=>{
+    o.t+=dt;
+    let f=1,nx=o.bx,nz=o.bz;
+    if(world.id==='mars'){                                    // storms drift
+      nx=o.bx+Math.sin(world.t*.1+o.i*2.1)*8;
+      nz=o.bz+Math.cos(world.t*.07+o.i*1.7)*6;
+    }else if(world.id==='venus'){                             // vents erupt in cycles
+      f=Math.max(.4,.5+.65*Math.sin(world.t*.45+o.i*2.4));
+    }else if(world.id==='europa'){                            // radiation sweeps orbit
+      const d=Math.hypot(o.bx,o.bz),a0=Math.atan2(o.bz,o.bx);
+      const a=a0+world.t*.055;
+      nx=Math.cos(a)*d;nz=Math.sin(a)*d;
+    }
+    o.h.x=nx;o.h.z=nz;o.h.r=o.br*f;
+    const pul=1+.045*Math.sin(o.t*2.4);
+    o.disc.position.x=nx;o.disc.position.z=nz;
+    o.ring.position.x=nx;o.ring.position.z=nz;
+    o.ring2.position.x=nx;o.ring2.position.z=nz;
+    o.glow.position.x=nx;o.glow.position.z=nz;
+    o.disc.scale.set(f,f,1);
+    o.ring.scale.set(f*pul,f*pul,1);
+    o.ring2.scale.set(f*(2-pul),f*(2-pul),1);
+    o.ring.material.opacity=.55+.35*Math.sin(o.t*2.4);
+    o.ring2.material.opacity=.25+.2*Math.sin(o.t*2.4+2);
+    o.disc.material.opacity=.11+.05*Math.sin(o.t*2.4);
+    o.glow.scale.set(o.br*1.9*f,o.br*1.9*f,1);
+  });
+  /* oxygen */
+  let inH=false;
+  if(world.id==='station')oxygen=Math.min(100,oxygen+dt*30);
+  else{
+    inH=world.hazards.some(h=>Math.hypot(p.x-h.x,p.z-h.z)<h.r);
+    if(inH&&!paused)oxygen-=dt*13;
+    else oxygen=Math.min(100,oxygen+dt*6);
+    if(oxygen<=0)oxygenBreach();
+    if(oxygen<30){o2beepT-=dt;if(o2beepT<=0){SND.alarm();o2beepT=1.7;}}
+  }
+  $('hazNote').style.display=inH?'block':'none';
+  $('dangerTint').style.opacity=inH?Math.min(.95,.3+(1-oxygen/100)):0;
+  $('o2fill').style.width=Math.max(0,oxygen)+'%';
+  $('o2fill').className=oxygen<32?'low':'';
+  /* ---- world animations ---- */
+  for(let i=world.anim.length-1;i>=0;i--){
+    const a=world.anim[i];a.t=(a.t||0)+dt;
+    if(a.type==='node'){a.grp.position.y=a.baseY+Math.sin(a.t*2)*.22;a.grp.rotation.y+=dt*.9;}
+    else if(a.type==='bot'){a.grp.position.y=Math.sin(a.t*1.7)*.16;a.grp.rotation.y=Math.sin(a.t*.6)*.5;}
+    else if(a.type==='spin'){a.grp.rotation.y+=dt*.9;}
+    else if(a.type==='blink'){a.grp.material.emissiveIntensity=1.6+1.6*Math.sin(a.t*3.5);}
+    else if(a.type==='motes'){a.pts.rotation.y+=dt*.012;}
+    else if(a.type==='scanfx'){
+      const s=1+a.t*6;a.ring.scale.set(s,s,1);
+      a.ring.material.opacity=.9*Math.max(0,1-a.t/.9);
+      if(a.t>.9){scene.remove(a.ring);world.anim.splice(i,1);}
+    }
+    else if(a.type==='ping'){
+      const s=1+a.t*24;a.ring.scale.set(s,s,1);
+      a.ring.material.opacity=.85*Math.max(0,1-a.t/1.3);
+      if(a.t>1.3){scene.remove(a.ring);world.anim.splice(i,1);}
+    }
+    else if(a.type==='beacon'){
+      a.life-=dt;
+      a.beam.material.opacity=.45*Math.min(1,a.life/1.5)*(.75+.25*Math.sin(world.t*6));
+      a.beam.rotation.y+=dt*1.5;
+      if(a.life<=0){scene.remove(a.beam);world.anim.splice(i,1);}
+    }
+    else if(a.type==='grow'){
+      const t=Math.min(1,a.t*1.5);
+      const k=t<.7?t/.7*1.15:1.15-(t-.7)/.3*.15;
+      a.grp.scale.set(k,k,k);
+      if(t>=1){world.anim.splice(i,1);}
+    }
+    else if(a.type==='wander'){
+      const dx=a.tx-a.grp.position.x,dz=a.tz-a.grp.position.z,d=Math.hypot(dx,dz);
+      if(d<.3){a.tx=a.cx+rnd(-3.5,3.5);a.tz=a.cz+rnd(1.5,5.5);}
+      else{
+        a.grp.position.x+=dx/d*1.1*dt;a.grp.position.z+=dz/d*1.1*dt;
+        a.grp.rotation.y=Math.atan2(dx,dz);
+      }
+      a.grp.position.y=Math.abs(Math.sin(a.t*7))*.05;
+    }
+    else if(a.type==='burst'){
+      a.life-=dt*1.4;
+      for(let j=0;j<a.vel.length;j++){
+        a.pos[j*3]+=a.vel[j][0]*dt;
+        a.pos[j*3+1]+=a.vel[j][1]*dt;
+        a.pos[j*3+2]+=a.vel[j][2]*dt;
+        a.vel[j][1]-=6*dt;
+      }
+      const at=a.pts.geometry.attributes&&a.pts.geometry.attributes.position;
+      if(at)at.needsUpdate=true;
+      a.pts.material.opacity=Math.max(0,a.life);
+      if(a.life<=0){scene.remove(a.pts);world.anim.splice(i,1);}
+    }
+    else if(a.type==='die'){
+      a.grp.scale.multiplyScalar(1-Math.min(1,dt*6));
+      a.grp.position.y+=dt*2.2;
+      if(a.grp.scale.x<.04){scene.remove(a.grp);world.anim.splice(i,1);}
+    }
+  }
+  updatePrompt();
+}
+function titleUpdate(dt){
+  if(!titleObjs)return;
+  titleObjs.t+=dt;
+  titleObjs.planet.rotation.y+=dt*.12;
+  titleObjs.moonPivot.rotation.y+=dt*.32;
+  titleObjs.moon.rotation.y+=dt*.4;
+  titleCam.position.x=Math.sin(titleObjs.t*.1)*.5;
+  titleCam.lookAt(0,1.3,0);
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  if(state==='title'){titleUpdate(dt);renderer.render(titleScene,titleCam);return;}
+  if(!paused)update(dt);
+  renderer.render(scene,camera);
+}
+/* =====================================================================
+   Title scene + boot
+===================================================================== */
+function buildTitle(){
+  titleScene=new THREE.Scene();
+  titleScene.background=new THREE.Color(0x01030c);
+  titleCam=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,1200);
+  titleCam.position.set(0,1.4,9.5);
+  addStars(titleScene,1300);
+  titleScene.add(new THREE.HemisphereLight(0x8fb8ff,0x0a1020,.7));
+  const dl=new THREE.DirectionalLight(0xfff0dd,1.1);dl.position.set(6,3,5);titleScene.add(dl);
+  const tex=planetTex({base:'#1c548a',
+    bands:['#2a6a9a','#1a4878','#3a8ab8','#153a60','#2f7aa8','#245c8c'],
+    spots:{n:16,c:['#63c8b8','#2f8a5a'],r0:5,r1:16},caps:true});
+  const planet=new THREE.Mesh(new THREE.SphereGeometry(3.1,48,32),
+    new THREE.MeshStandardMaterial({map:tex,roughness:.75}));
+  planet.position.set(0,1.9,0);planet.rotation.z=.15;titleScene.add(planet);
+  const gl=glowSprite('rgba(90,190,255,.5)',10,.55);gl.position.copy(planet.position);titleScene.add(gl);
+  const moonPivot=new THREE.Group();moonPivot.position.copy(planet.position);titleScene.add(moonPivot);
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(.55,24,18),
+    new THREE.MeshStandardMaterial({map:planetTex({base:'#9a9a94',
+      spots:{n:26,c:['#7a7a74','#bcbcb4'],r0:3,r1:9},craters:20}),roughness:.95}));
+  moon.position.set(4.9,.4,0);moonPivot.add(moon);
+  moonPivot.rotation.z=.12;
+  addSun(titleScene,[-160,60,-220],30,'rgba(255,235,200,.9)');
+  titleObjs={planet,moonPivot,moon,t:0};
+}
+function startGame(){
+  if(state!=='title')return;
+  state='play';
+  AudioMgr.ensure();
+  sfx([440,554,659,880],.09,'sine',.1);
+  AudioMgr.play('station');
+  $('title').style.display='none';
+  $('hud').style.display='block';
+  buildStation();
+  updateMissionHUD(false);updateHUD();
+  banner('ORBITAL STATION NOVA','Welcome, Cadet');
+  setTimeout(()=>{if(!factOpen&&!activePanel)showPopup({kicker:'COMPANION UNIT — PIP-3',
+    title:'Welcome aboard, Rover',
+    text:'This is Orbital Station Nova. The glowing console is the Star Map — use it to visit other worlds, scan what you find, and answer field questions to earn XP and bonus samples. Bring resources back to the Colony Bay pad, keep an eye on your mission log, and watch for man-made wreckage off the beaten path. I’ll meet you down on every surface.',
+    accent:'#7affc8',gain:''});},900);
+}
+function init(){
+  if(typeof THREE==='undefined'){
+    $('err').style.display='flex';$('fade').style.opacity=0;return;
+  }
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.insertBefore(renderer.domElement,document.body.firstChild);
+  camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,1400);
+  clock=new THREE.Clock();
+  player=buildAstronaut();parts=player;
+  buildTitle();
+  $('startBtn').onclick=startGame;
+  $('dockCodex').onclick=()=>togglePanel('codex');
+  $('dockMap').onclick=()=>togglePanel('map');
+  $('dockColony').onclick=()=>togglePanel('colony');
+  $('pauseBtn').onclick=togglePause;
+  $('factCard').onclick=hidePopup;         // tap/click the card to dismiss
+  setupTouch();
+  /* audio: unlock on first gesture, menu music, UI sounds, volume sliders */
+  AudioMgr.want='menu';
+  const unlock=()=>{AudioMgr.ensure();};
+  addEventListener('pointerdown',unlock);
+  addEventListener('keydown',unlock);
+  if(document.addEventListener){
+    document.addEventListener('mouseover',e=>{
+      const t=e.target;
+      if(t&&t.tagName==='BUTTON'||t&&t.classList&&t.classList.contains&&t.classList.contains('dockBtn'))SND.hover();
+    });
+    document.addEventListener('click',e=>{
+      const t=e.target;
+      if(t&&(t.tagName==='BUTTON'||(t.closest&&t.closest('.dockBtn'))))SND.click();
+    });
+  }
+  [['volMaster','master'],['volMusic','music'],['volSfx','sfx']].forEach(v=>{
+    const el=$(v[0]);if(!el)return;
+    el.oninput=()=>AudioMgr.setVol(v[1],el.value/100);
+  });
+  addEventListener('resize',()=>{
+    renderer.setSize(innerWidth,innerHeight);
+    [camera,titleCam].forEach(c=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();});
+  });
+  setTimeout(()=>{$('fade').style.opacity=0;},200);
+  animate();
+}
+init();
+
+
+</script>
+</body>
+</html>
